@@ -1,0 +1,3 @@
+
+# generated IDL: keep bytes exactly as produced
+idl/fair_core.json -text

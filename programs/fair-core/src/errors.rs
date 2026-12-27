@@ -106,4 +106,10 @@ pub enum FairError {
     DammConfigMismatch,
     #[msg("damm config pool_creator_authority is not this DBC program's pool_authority")]
     DammConfigAuthorityMismatch,
+    #[msg("metadata name exceeds 32 bytes")]
+    MetadataNameTooLong,
+    #[msg("metadata symbol exceeds 10 bytes")]
+    MetadataSymbolTooLong,
+    #[msg("metadata uri exceeds 48 bytes")]
+    MetadataUriTooLong,
 }

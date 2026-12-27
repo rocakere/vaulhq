@@ -70,6 +70,18 @@ pub mod fair_core {
         instructions::mint::create_child_token(ctx, meta, exit_mode, exit_program, exit_data_hash)
     }
 
+    /// Compact registration. Same accounts and same economics as `create_child_token`; only the
+    /// metadata encoding differs, which is what keeps a launch inside one transaction.
+    pub fn create_child_token_v2(
+        ctx: Context<CreateChildToken>,
+        meta: ChildMeta,
+        exit_mode: ExitMode,
+        exit_program: Pubkey,
+        exit_data_hash: [u8; 32],
+    ) -> Result<()> {
+        instructions::mint::create_child_token_v2(ctx, meta, exit_mode, exit_program, exit_data_hash)
+    }
+
     // ---------- whitelist ----------
     pub fn allow_curve(ctx: Context<AllowCurve>, args: AllowCurveArgs) -> Result<()> {
         instructions::whitelist::allow_curve(ctx, args)

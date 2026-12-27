@@ -15,6 +15,23 @@ pub struct TokenMeta {
     pub uri: [u8; 200],
 }
 
+/// Metadata limits enforced by the compact entry only. They are byte counts, not character
+/// counts, so a multi-byte name can reach the limit sooner than the character count suggests.
+pub const CHILD_NAME_MAX: usize = 32;
+pub const CHILD_SYMBOL_MAX: usize = 10;
+/// The official short link is 46 bytes (20 hex characters); 48 leaves room for a longer id.
+pub const CHILD_URI_MAX: usize = 48;
+
+/// Variable-length metadata accepted by `create_child_token_v2`. Encoding three strings
+/// instead of the fixed-size `TokenMeta` arrays removes roughly 220 bytes of instruction
+/// data, which is what makes a single-transaction launch fit inside the 1232-byte limit.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone)]
+pub struct ChildMeta {
+    pub name: String,
+    pub symbol: String,
+    pub uri: String,
+}
+
 /// If an exit account's owner is a token program it is an ordinary token account that its authority can close and take the rent for, so the promised 85% destination can vanish at any time and is always rejected.
 
 pub(crate) fn token_like_owner(owner: &Pubkey) -> bool {
@@ -311,7 +328,52 @@ pub struct CreateChildToken<'info> {
     pub system_program: Program<'info, System>,
 }
 
+/// Legacy entry. It takes the fixed-size `TokenMeta` exactly as before and hands it straight to
+/// the shared implementation: no validation, no conversion, so historical inputs (a URI of up
+/// to 200 bytes, arbitrary fixed-size bytes) keep behaving exactly as they did.
 pub fn create_child_token(
+    ctx: Context<CreateChildToken>,
+    meta: TokenMeta,
+    exit_mode: ExitMode,
+    exit_program: Pubkey,
+    exit_data_hash: [u8; 32],
+) -> Result<()> {
+    create_child_token_impl(ctx, meta, exit_mode, exit_program, exit_data_hash)
+}
+
+/// Compact entry. It validates the variable-length metadata and pads it into `TokenMeta`
+/// before handing over to the same implementation. The new limits live only here, so the
+/// legacy path can never be affected by them.
+pub fn create_child_token_v2(
+    ctx: Context<CreateChildToken>,
+    meta: ChildMeta,
+    exit_mode: ExitMode,
+    exit_program: Pubkey,
+    exit_data_hash: [u8; 32],
+) -> Result<()> {
+    let name = meta.name.as_bytes();
+    let symbol = meta.symbol.as_bytes();
+    let uri = meta.uri.as_bytes();
+    require!(name.len() <= CHILD_NAME_MAX, FairError::MetadataNameTooLong);
+    require!(symbol.len() <= CHILD_SYMBOL_MAX, FairError::MetadataSymbolTooLong);
+    require!(uri.len() <= CHILD_URI_MAX, FairError::MetadataUriTooLong);
+
+    // Zero-padded conversion, byte for byte the same layout the legacy entry would receive.
+    let mut fixed = TokenMeta {
+        name: [0u8; 32],
+        symbol: [0u8; 10],
+        uri: [0u8; 200],
+    };
+    fixed.name[..name.len()].copy_from_slice(name);
+    fixed.symbol[..symbol.len()].copy_from_slice(symbol);
+    fixed.uri[..uri.len()].copy_from_slice(uri);
+
+    create_child_token_impl(ctx, fixed, exit_mode, exit_program, exit_data_hash)
+}
+
+/// Shared implementation used by both entries. The account layout, the anti-front-running
+/// guard, curve verification, the 0.01 SOL fee and every write below are unchanged.
+fn create_child_token_impl(
     ctx: Context<CreateChildToken>,
     meta: TokenMeta,
     exit_mode: ExitMode,

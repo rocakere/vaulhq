@@ -348,12 +348,12 @@ pub struct DammToggled {
 }
 
 // ---------------------------------------------------------------------------
-// External exit registration (2026-12-13 P0-01)
+// Legacy External exit registration (kept for ABI compatibility; creation does not consult it)
 // ---------------------------------------------------------------------------
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
 pub struct AllowExitArgs {
-    /// Owner program of the destination. The three-exit design is final: an External exit must be a PDA held by some program, its owner must be a program id and cannot be the System program, that is a plain wallet.
+    /// Owner program of the destination. Kept for ABI compatibility with existing clients.
 
     pub owner_program: Pubkey,
 }
@@ -366,14 +366,14 @@ pub struct AllowExit<'info> {
     #[account(seeds = [CONFIG_SEED], bump = config.bump, has_one = admin @ FairError::Unauthorized)]
     pub config: Account<'info, Config>,
 
-    /// CHECK: the single 85% recipient. The three-exit design is final: External must be a program-held PDA.
+    /// CHECK: legacy registration target. Creation does not require this record.
     pub destination: UncheckedAccount<'info>,
 
     #[account(
         init,
         payer = admin,
         space = 8 + AllowedExit::INIT_SPACE,
-        // The address is derived from the destination: whichever account is registered is the only one allowed, with no grey area where another account with the same owner could also receive.
+        // The address is derived from the destination; kept for ABI compatibility.
 
         seeds = [ALLOWED_EXIT_SEED, destination.key().as_ref()],
         bump
@@ -398,7 +398,7 @@ pub fn allow_exit(ctx: Context<AllowExit>, args: AllowExitArgs) -> Result<()> {
         !token_like_owner(&owner) && owner != crate::ID && !loader_owned(&owner),
         FairError::InvalidParameter
     );
-    // The three-exit design is final: an External exit must be a program-held PDA, and plain System-owned wallets are never accepted. A program-held account cannot be closed to withdraw its balance, since most program accounts are constrained by code, and it is harder to compromise than a single private key.
+    // Legacy registration still applies the structural checks (non-System owner, non-executable, rent-exempt) for records created through this instruction.
 
     require!(
         owner != anchor_lang::system_program::ID,

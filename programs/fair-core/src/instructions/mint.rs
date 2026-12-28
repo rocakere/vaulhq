@@ -373,7 +373,7 @@ pub fn create_child_token_v2(
 
 /// Shared implementation used by both entries. The account layout, the anti-front-running
 /// guard, curve verification, the 0.01 SOL fee and every write below are unchanged.
-fn create_child_token_impl(
+pub(crate) fn create_child_token_impl(
     ctx: Context<CreateChildToken>,
     meta: TokenMeta,
     exit_mode: ExitMode,

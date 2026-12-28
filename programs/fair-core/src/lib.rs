@@ -82,6 +82,19 @@ pub mod fair_core {
         instructions::mint::create_child_token_v2(ctx, meta, exit_mode, exit_program, exit_data_hash)
     }
 
+    /// Registration that reads name/symbol/uri from the child mint's Token-2022 metadata,
+    /// which the curve program wrote in this same transaction, and takes the exit payload as
+    /// optional because only the External exit carries one. Accounts, economics and the stored
+    /// `TokenConfig` are identical to `create_child_token_v2`.
+    pub fn create_child_token_v3(
+        ctx: Context<CreateChildToken>,
+        exit_mode: ExitMode,
+        exit_program: Option<Pubkey>,
+        exit_data_hash: Option<[u8; 32]>,
+    ) -> Result<()> {
+        instructions::mint_v3::create_child_token_v3(ctx, exit_mode, exit_program, exit_data_hash)
+    }
+
     // ---------- whitelist ----------
     pub fn allow_curve(ctx: Context<AllowCurve>, args: AllowCurveArgs) -> Result<()> {
         instructions::whitelist::allow_curve(ctx, args)

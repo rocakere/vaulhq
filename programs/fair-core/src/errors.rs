@@ -112,4 +112,8 @@ pub enum FairError {
     MetadataSymbolTooLong,
     #[msg("metadata uri exceeds 48 bytes")]
     MetadataUriTooLong,
+    #[msg("mint carries no Token-2022 metadata to register")]
+    MetadataMissing,
+    #[msg("mint metadata belongs to a different mint")]
+    MetadataMintMismatch,
 }

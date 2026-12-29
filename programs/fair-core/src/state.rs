@@ -186,13 +186,12 @@ pub struct AllowedDamm {
     pub bump: u8,
 }
 
-/// Exact registration of an External exit: the 85% of one External child may only be paid to its destination account.
+/// Legacy External-exit registration record.
 ///
-/// 2026-12-13 review P0-01: previously only the rule that the owner is some program was enforced, with no registry, and remaining_accounts[0] was simultaneously required to equal and to differ from exit_program, so the normal path always failed. It is now governance registration plus an exact address: the PDA derives from the destination, its owner must be owner_program at registration time, and it may not be an executable, one of our own accounts, a token account or an upgrade-loader account. Changing the destination requires a new registration, and no field edit can bypass it.
-
-
-
-
+/// Creation no longer consults this table: following the whitepaper, any program-held account
+/// named by the creator is accepted by `create_child_token` without admin registration.
+/// The struct and the `allow_exit` / `set_exit_active` instructions are kept only to preserve
+/// the instruction ABI and the account layout.
 #[account]
 #[derive(InitSpace)]
 pub struct AllowedExit {

@@ -5,7 +5,7 @@ use anchor_spl::token_interface::{Mint, TokenAccount, TokenInterface};
 use crate::constants::*;
 use crate::errors::FairError;
 use crate::instructions::curve::verify_curve_pool;
-use crate::state::{AllowedCurve, AllowedExit, Config, ExitMode, LaunchReceipt, TokenConfig};
+use crate::state::{AllowedCurve, Config, ExitMode, LaunchReceipt, TokenConfig};
 use crate::utils::{pubkey_at, u64_at};
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
@@ -398,61 +398,26 @@ pub(crate) fn create_child_token_impl(
         FairError::MotherMintMissing
     );
 
-    // All three exits are enabled (Creator 0, MotherLiquidity 1, External 2). In External mode the 85% is paid directly to the single address pre-registered in AllowedExit by the admin, and the contract only transfers without calling the external program, so no cross-program call can fail and roll back the whole split. 2026-12-13 review correction, second version: the three-exit design is final and an External exit must be a program-held PDA. Plain System-owned wallets are no longer accepted and are rejected at registration, so the 85% never lands on a single private key. Allowing any account with the same owner is explicitly rejected. Note that set_exit_active(false) only affects tokens created afterwards and does not stop an already launched External token from paying its original address.
-
-
-
-
-
-
+    // All three exits are enabled (Creator 0, MotherLiquidity 1, External 2).
+    // External follows the whitepaper rule: the creator names any account held by a program
+    // (not a plain System-owned wallet); the program only transfers the 85% directly and never
+    // calls that program, so an external failure cannot roll back the split. No admin
+    // registration is required.
     match exit_mode {
         ExitMode::External => {
             require!(exit_program != Pubkey::default(), FairError::InvalidExitMode);
-            // 2026-12-13 review P0-01: previously remaining_accounts[0] was required both to equal and to differ from exit_program, two mutually exclusive rules that made every External creation fail. The account surface is now fixed at two accounts: [0] the AllowedExit PDA derived from destination and pre-registered by admin, and [1] the destination itself, the single 85% recipient written into TokenConfig.exit_program. No other account with the same owner can substitute, so whichever account was registered is the only one that can be paid.
-
-
-
-
-
-            let allowed_ai = ctx
-                .remaining_accounts
-                .first()
-                .ok_or(FairError::InvalidExitMode)?;
+            // The destination is the account named by exit_program. Clients pass it in
+            // remaining_accounts; older clients also pass an allowed_exit record first, which is
+            // ignored here. Locate the destination by key so both layouts work.
             let dest_ai = ctx
                 .remaining_accounts
-                .get(1)
+                .iter()
+                .find(|ai| ai.key() == exit_program)
                 .ok_or(FairError::InvalidExitMode)?;
-            require_keys_eq!(*dest_ai.key, exit_program, FairError::InvalidParameter);
-
-            let (expected_exit, exit_bump) = Pubkey::find_program_address(
-                &[ALLOWED_EXIT_SEED, dest_ai.key.as_ref()],
-                &crate::ID,
-            );
-            require_keys_eq!(*allowed_ai.key, expected_exit, FairError::InvalidParameter);
-            require_keys_eq!(
-                *allowed_ai.owner,
-                crate::ID,
-                FairError::InvalidParameter
-            );
-            let allowed = AllowedExit::try_deserialize(&mut &allowed_ai.data.borrow()[..])
-                .map_err(|_| error!(FairError::InvalidParameter))?;
-            require!(allowed.active, FairError::InvalidParameter);
-            require!(
-                allowed.bump == exit_bump,
-                FairError::InvalidParameter
-            );
-            require_keys_eq!(allowed.destination, exit_program, FairError::InvalidParameter);
-            require_keys_eq!(
-                allowed.owner_program,
-                *dest_ai.owner,
-                FairError::InvalidParameter
-            );
-
-            // Structural constraints on the destination, the same convention as at registration so attributes cannot change afterwards: it may not be an executable program account, one of our own accounts, a token account or an upgrade-loader account. Second review pass on 2026-12-13: the three-exit design is final and an External exit must be a program-held PDA. A System-owned account is rejected again here, because an AllowedExit registered by an older version that allowed plain wallets must not be usable after the upgrade; the registration side alone is not enough.
-
-
-
-
+            // Structural constraints on the destination: it may not be an executable program
+            // account, one of our own accounts, a token account or an upgrade-loader account,
+            // and it must be a rent-exempt live account. Rent exemption is judged from the
+            // account's actual data length so data-bearing PDAs are checked correctly.
             require!(
                 *dest_ai.owner != anchor_lang::system_program::ID,
                 FairError::InvalidParameter
@@ -464,7 +429,6 @@ pub(crate) fn create_child_token_impl(
                     && !loader_owned(dest_ai.owner),
                 FairError::InvalidParameter
             );
-            // Rent exemption is judged from the account's actual data length; the old minimum_balance(0) underestimated PDAs that hold data.
             require!(
                 anchor_lang::solana_program::rent::Rent::get()?
                     .is_exempt(dest_ai.lamports(), dest_ai.data_len()),

@@ -28,7 +28,7 @@ pub struct SplitMotherFees<'info> {
         mut,
         seeds = [TOKEN_CONFIG_SEED, token_config.mint.as_ref()],
         bump = token_config.bump,
-        constraint = token_config.is_mother @ FairError::InvalidParameter
+        constraint = token_config.mint == config.mother_mint @ FairError::InvalidParameter
     )]
     pub token_config: Account<'info, TokenConfig>,
 
@@ -51,6 +51,10 @@ pub struct SplitMotherFees<'info> {
 
 pub fn split_mother_fees(ctx: Context<SplitMotherFees>) -> Result<()> {
     require!(!ctx.accounts.config.paused, FairError::Paused);
+    require!(
+        !ctx.accounts.token_config.is_retired(),
+        FairError::TokenRetired
+    );
 
     let src = ctx.accounts.token_config.to_account_info();
     let total = claimable(&src)?;
@@ -95,7 +99,7 @@ pub struct SplitChildFees<'info> {
         mut,
         seeds = [TOKEN_CONFIG_SEED, token_config.mint.as_ref()],
         bump = token_config.bump,
-        constraint = !token_config.is_mother @ FairError::InvalidParameter
+        constraint = token_config.mint != config.mother_mint @ FairError::InvalidParameter
     )]
     pub token_config: Account<'info, TokenConfig>,
 
@@ -115,6 +119,10 @@ pub struct SplitChildFees<'info> {
 
 pub fn split_child_fees(ctx: Context<SplitChildFees>) -> Result<()> {
     require!(!ctx.accounts.config.paused, FairError::Paused);
+    require!(
+        !ctx.accounts.token_config.is_retired(),
+        FairError::TokenRetired
+    );
 
     let tc = &ctx.accounts.token_config;
     let mint = tc.mint;
@@ -250,6 +258,10 @@ pub struct ClaimCurveFees<'info> {
 
 pub fn claim_curve_fees(ctx: Context<ClaimCurveFees>) -> Result<()> {
     require!(!ctx.accounts.config.paused, FairError::Paused);
+    require!(
+        !ctx.accounts.token_config.is_retired(),
+        FairError::TokenRetired
+    );
 
     // Existing tokens keep operating regardless of the whitelist switch (active only gates new registrations and paused is the global stop).
     let a = &ctx.accounts.allowed_curve;
@@ -323,7 +335,7 @@ pub fn claim_curve_fees(ctx: Context<ClaimCurveFees>) -> Result<()> {
 
     let tc_info = ctx.accounts.token_config.to_account_info();
     let config_info = ctx.accounts.config.to_account_info();
-    let is_mother = ctx.accounts.token_config.is_mother;
+    let is_mother = ctx.accounts.token_config.mint == ctx.accounts.config.mother_mint;
     let creator_info = if is_mother {
         config_info.clone()
     } else {

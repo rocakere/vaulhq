@@ -420,7 +420,7 @@ mod tests {
     }
 
     fn err_name<T: std::fmt::Debug>(r: Result<T>) -> String {
-        format!("{:?}", r.err().expect("必须失败"))
+        format!("{:?}", r.err().expect("must fail"))
     }
 
     #[test]

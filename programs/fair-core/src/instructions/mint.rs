@@ -1,11 +1,14 @@
 use anchor_lang::prelude::*;
+use anchor_lang::AccountDeserialize;
 use anchor_spl::associated_token::AssociatedToken;
 use anchor_spl::token_interface::{Mint, TokenAccount, TokenInterface};
 
 use crate::constants::*;
 use crate::errors::FairError;
 use crate::instructions::curve::verify_curve_pool;
-use crate::state::{AllowedCurve, Config, ExitMode, LaunchReceipt, TokenConfig};
+use crate::state::{
+    AllowedCurve, Config, ExitMode, LaunchReceipt, MotherRelaunchReceipt, TokenConfig,
+};
 use crate::utils::{pubkey_at, u64_at};
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
@@ -170,17 +173,55 @@ pub struct CreateMotherMint<'info> {
     )]
     pub launch_receipt: Account<'info, LaunchReceipt>,
 
+    /// CHECK: singleton relaunch receipt PDA. It is empty before any relaunch and is
+    /// initialized once by retire_old_mother_and_relaunch; when present, its pinned
+    /// new_mother_mint/new_dbc_config are enforced by the handler.
+    #[account(seeds = [MOTHER_RELAUNCH_RECEIPT_SEED], bump)]
+    pub mother_relaunch_receipt: UncheckedAccount<'info>,
+
     pub token_program: Interface<'info, TokenInterface>,
     pub associated_token_program: Program<'info, AssociatedToken>,
     pub system_program: Program<'info, System>,
 }
 
 pub fn create_mother_mint(ctx: Context<CreateMotherMint>, meta: TokenMeta) -> Result<()> {
-    require!(!ctx.accounts.config.paused, FairError::Paused);
     require!(
         ctx.accounts.config.mother_mint == Pubkey::default(),
         FairError::MotherMintExists
     );
+
+    // After the one-shot relaunch receipt exists, the next mother is permanently pinned to
+    // receipt.new_mother_mint and receipt.new_dbc_config. Before the first launch the PDA is
+    // empty and the legacy first-launch path remains available. While paused, only the
+    // receipt-anchored post-reset registration is allowed; this is required because reset
+    // itself must run paused and continues through create_mother_mint before any unpause.
+    let receipt_ai = ctx.accounts.mother_relaunch_receipt.to_account_info();
+    if receipt_ai.owner == &crate::ID {
+        let data = receipt_ai.try_borrow_data()?;
+        let mut slice: &[u8] = &data;
+        let receipt = MotherRelaunchReceipt::try_deserialize(&mut slice)?;
+        require_eq!(
+            receipt.bump,
+            ctx.bumps.mother_relaunch_receipt,
+            FairError::InvalidReceipt
+        );
+        require_keys_eq!(
+            ctx.accounts.mother_mint.key(),
+            receipt.new_mother_mint,
+            FairError::ReceiptMismatch
+        );
+        require_keys_eq!(
+            ctx.accounts.dbc_config.key(),
+            receipt.new_dbc_config,
+            FairError::ReceiptMismatch
+        );
+    } else {
+        require!(
+            receipt_ai.owner == &anchor_lang::system_program::ID && receipt_ai.data_is_empty(),
+            FairError::InvalidReceipt
+        );
+        require!(!ctx.accounts.config.paused, FairError::Paused);
+    }
     require_keys_eq!(
         ctx.accounts.dev_vault.key(),
         ctx.accounts.config.dev_vault,
@@ -208,7 +249,7 @@ pub fn create_mother_mint(ctx: Context<CreateMotherMint>, meta: TokenMeta) -> Re
         FairError::CurveShapeMismatch
     );
 
-    // If the whitelist registered a leftover offset, check it on the spot: the 5% may only land in our dev_vault, and any other address fails immediately, so the error appears before launch instead of after 400 SOL of trading.
+    // If the whitelist registered a leftover offset, check it on the spot: the 5% may only land in our dev_vault, and any other address fails immediately, so the error appears before launch instead of after 100 SOL of trading.
 
     if ctx.accounts.allowed_curve.cfg_leftover_off > 0 {
         let cfg_data = ctx.accounts.dbc_config.try_borrow_data()?;

@@ -116,4 +116,23 @@ pub enum FairError {
     MetadataMissing,
     #[msg("mint metadata belongs to a different mint")]
     MetadataMintMismatch,
+
+    #[msg("token is retired")]
+    TokenRetired,
+    #[msg("mother relaunch receipt is missing or invalid")]
+    InvalidReceipt,
+    #[msg("new mother mint or dbc config does not match the relaunch receipt")]
+    ReceiptMismatch,
+    #[msg("mother relaunch has already been executed")]
+    ResetAlreadyDone,
+    #[msg("token config still holds excess lamports")]
+    TokenConfigHasExcess,
+    #[msg("legacy protocol vaults still hold non-rent lamports")]
+    LegacyVaultsNotEmpty,
+    #[msg("legacy vault drain is only allowed before reset")]
+    LegacyDrainClosed,
+    #[msg("zero-holder report hash and slot are required")]
+    InvalidZeroHolderProof,
+    #[msg("config must be paused before reset")]
+    ResetRequiresPause,
 }

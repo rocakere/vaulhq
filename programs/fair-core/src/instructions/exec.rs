@@ -106,7 +106,7 @@ pub struct BurnBuyback<'info> {
         mut,
         seeds = [TOKEN_CONFIG_SEED, mother_mint.key().as_ref()],
         bump = token_config.bump,
-        constraint = token_config.is_mother @ FairError::InvalidParameter
+        constraint = token_config.mint == config.mother_mint @ FairError::InvalidParameter
     )]
     pub token_config: Account<'info, TokenConfig>,
 
@@ -169,6 +169,10 @@ pub struct BurnBuyback<'info> {
 
 pub fn burn_buyback(ctx: Context<BurnBuyback>, min_fair_out: u64) -> Result<()> {
     require!(!ctx.accounts.config.paused, FairError::Paused);
+    require!(
+        !ctx.accounts.token_config.is_retired(),
+        FairError::TokenRetired
+    );
     // Only the buyback operator registered in config (the keeper hot key) may call this. If anyone could, the timing of the next buyback would be predictable and sell orders placed in front would eat our spread. With single-signer execution outsiders cannot see when the buy happens, and the money can still only be spent buying the mother token at market and burning it.
 
 
@@ -386,7 +390,7 @@ pub struct AddLiquidityVault<'info> {
         mut,
         seeds = [TOKEN_CONFIG_SEED, fair_mint.key().as_ref()],
         bump = token_config.bump,
-        constraint = token_config.is_mother @ FairError::InvalidParameter
+        constraint = token_config.mint == config.mother_mint @ FairError::InvalidParameter
     )]
     pub token_config: Account<'info, TokenConfig>,
 
@@ -468,6 +472,10 @@ pub fn add_liquidity_vault(
     min_fair_out: u64,
 ) -> Result<()> {
     require!(!ctx.accounts.config.paused, FairError::Paused);
+    require!(
+        !ctx.accounts.token_config.is_retired(),
+        FairError::TokenRetired
+    );
     require!(liquidity_delta > 0, FairError::InvalidParameter);
     require!(min_fair_out > 0, FairError::InvalidParameter);
     // The tier is fixed: exactly 5 SOL per call (2.5 buys FAIR and 2.5 pairs directly), with no range and no intermediate value. The earlier check only required more than 5 SOL, so a caller passing 5.000000001 SOL got through and the one-tier-per-5-SOL vault convention broke; hence an equality check here.
@@ -873,7 +881,7 @@ pub struct ClaimPoolFee<'info> {
         mut,
         constraint = pair_ata.mint == fair_mint.key() @ FairError::InvalidParameter,
         constraint = pair_ata.owner ==
-            if token_config.is_mother { config.key() } else { token_config.key() }
+            if token_config.mint == config.mother_mint { config.key() } else { token_config.key() }
             @ FairError::InvalidParameter
     )]
     pub pair_ata: InterfaceAccount<'info, TokenAccount>,
@@ -916,6 +924,10 @@ pub struct ClaimPoolFee<'info> {
 
 pub fn claim_pool_fee(ctx: Context<ClaimPoolFee>) -> Result<()> {
     require!(!ctx.accounts.config.paused, FairError::Paused);
+    require!(
+        !ctx.accounts.token_config.is_retired(),
+        FairError::TokenRetired
+    );
     // The pool must be the one this token bound itself to. The external AMM would also check it through the position, but the binding should be enforced here first: claiming fees against another pool should not get as far as the CPI.
 
     require_keys_eq!(
@@ -980,7 +992,8 @@ pub fn claim_pool_fee(ctx: Context<ClaimPoolFee>) -> Result<()> {
 
 
 
-    let is_mother = ctx.accounts.token_config.is_mother;
+    let is_mother =
+        ctx.accounts.token_config.mint == ctx.accounts.config.mother_mint;
     let owner_info = if is_mother {
         ctx.accounts.config.to_account_info()
     } else {

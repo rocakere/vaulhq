@@ -90,6 +90,26 @@ pub struct TokenConfig {
     pub bump: u8,
 }
 
+impl TokenConfig {
+    /// A retired token is poisoned with the otherwise impossible combination
+    /// `External` exit plus the default exit_program. `create_child_token` rejects that
+    /// combination for live tokens, so no legitimate token can collide with this marker.
+    pub fn is_retired(&self) -> bool {
+        self.exit_mode == ExitMode::External && self.exit_program == Pubkey::default()
+    }
+
+    pub fn retire(&mut self) {
+        self.is_mother = false;
+        self.migrated = true;
+        self.exit_mode = ExitMode::External;
+        self.exit_program = Pubkey::default();
+    }
+
+    pub fn is_current_mother(&self, config: &Config) -> bool {
+        self.mint != Pubkey::default() && self.mint == config.mother_mint
+    }
+}
+
 /// Curve whitelist: one row per (dbc_program, dbc_config) carrying the offsets needed to read its shape. pool_* offsets are read from the curve pool account and cfg_* from the pool config account; zero means that check is skipped. Switching pools only needs a new row, with no bytecode change and the upgrade authority renouncable.
 
 
@@ -117,7 +137,7 @@ pub struct AllowedCurve {
 
     /// Leftover receiver in the pool config; for the mother it must equal this program's dev_vault.
     pub cfg_leftover_off: u16,
-    /// Migration threshold in the pool config; must equal 400 SOL.
+    /// Migration threshold in the pool config; must equal 100 SOL.
     pub cfg_threshold_off: u16,
     /// Total supply in the pool config; must equal 1,000,000,000 with 6 decimals.
     pub cfg_supply_off: u16,
@@ -126,7 +146,7 @@ pub struct AllowedCurve {
 
     pub cfg_fee_off: u16,
 
-    // Economic parameters declared at registration; the program writes them from contract constants and the caller cannot set them. The fee rates are kept here so the declared rates, including the curve-phase rate in bps, are readable on-chain. Curve and pool ratios (65/30/5 and 70/30) and the migration lock are not recorded: DBC's config account has no swap_base_amount field, since the SDK folds it into the curve parameters, so it cannot be read or checked and would only become a self-declaration nobody validates. Those ratios are asserted offline by create-configs.mjs.
+    // Economic parameters declared at registration; the program writes them from contract constants and the caller cannot set them. The fee rates are kept here so the declared rates, including the curve-phase rate in bps, are readable on-chain. Curve and pool ratios (70/25/5 and 74/26/0) and the migration lock are not recorded: DBC's config account has no swap_base_amount field, since the SDK folds it into the curve parameters, so it cannot be read or checked and would only become a self-declaration nobody validates. Those ratios are asserted offline by create-configs.mjs.
 
 
 
@@ -240,5 +260,40 @@ pub struct DividendClaim {
     pub round_id: u64,
     pub claimant: Pubkey,
     pub amount: u64,
+    pub bump: u8,
+}
+
+/// One-shot, program-wide mother relaunch receipt. Initialized only by
+/// `retire_old_mother_and_relaunch`; there is no setter, close or re-init path.
+#[account]
+#[derive(InitSpace)]
+pub struct MotherRelaunchReceipt {
+    pub old_mother_mint: Pubkey,
+    pub new_mother_mint: Pubkey,
+    pub new_dbc_config: Pubkey,
+    pub zero_holder_report_hash: [u8; 32],
+    pub zero_holder_slot: u64,
+    pub retired_at: i64,
+    pub bump: u8,
+}
+
+/// Permanent on-chain retirement marker, one per retired mint.
+#[account]
+#[derive(InitSpace)]
+pub struct RetiredToken {
+    pub mint: Pubkey,
+    pub retired_at: i64,
+    pub bump: u8,
+}
+
+/// One-shot marker for draining the legacy protocol vaults to config.admin before reset.
+#[account]
+#[derive(InitSpace)]
+pub struct LegacyVaultDrain {
+    pub drained_by: Pubkey,
+    pub burn_lamports: u64,
+    pub dividend_lamports: u64,
+    pub liq_lamports: u64,
+    pub drained_at: i64,
     pub bump: u8,
 }

@@ -95,6 +95,31 @@ pub mod fair_core {
         instructions::mint_v3::create_child_token_v3(ctx, exit_mode, exit_program, exit_data_hash)
     }
 
+    // ---------- one-shot relaunch lifecycle ----------
+    pub fn retire_old_mother_and_relaunch(
+        ctx: Context<RetireOldMotherAndRelaunch>,
+        new_mother_mint: Pubkey,
+        new_dbc_config: Pubkey,
+        zero_holder_report_hash: [u8; 32],
+        zero_holder_slot: u64,
+    ) -> Result<()> {
+        instructions::relaunch::retire_old_mother_and_relaunch(
+            ctx,
+            new_mother_mint,
+            new_dbc_config,
+            zero_holder_report_hash,
+            zero_holder_slot,
+        )
+    }
+
+    pub fn retire_token(ctx: Context<RetireToken>, mint: Pubkey) -> Result<()> {
+        instructions::relaunch::retire_token(ctx, mint)
+    }
+
+    pub fn drain_legacy_vaults(ctx: Context<DrainLegacyVaults>) -> Result<()> {
+        instructions::relaunch::drain_legacy_vaults(ctx)
+    }
+
     // ---------- whitelist ----------
     pub fn allow_curve(ctx: Context<AllowCurve>, args: AllowCurveArgs) -> Result<()> {
         instructions::whitelist::allow_curve(ctx, args)

@@ -10,6 +10,9 @@ pub const ALLOWED_DAMM_SEED: &[u8] = b"allowed_damm";
 /// PDA prefix for External exit registry entries, derived from the destination account.
 pub const ALLOWED_EXIT_SEED: &[u8] = b"allowed_exit";
 pub const LAUNCH_RECEIPT_SEED: &[u8] = b"launch_receipt";
+pub const MOTHER_RELAUNCH_RECEIPT_SEED: &[u8] = b"mother_relaunch_receipt";
+pub const RETIRED_TOKEN_SEED: &[u8] = b"retired_token";
+pub const LEGACY_VAULT_DRAIN_SEED: &[u8] = b"legacy_vault_drain";
 pub const DIVIDEND_ROUND_SEED: &[u8] = b"dividend_round";
 pub const DIVIDEND_CLAIM_SEED: &[u8] = b"dividend_claim";
 
@@ -178,22 +181,18 @@ pub const DEFAULT_CFG_SUPPLY_OFF: u16 = 344;
 pub const DEFAULT_POOL_SEED: [u8; 8] = *b"pool\0\0\0\0";
 pub const DEFAULT_POOL_SEED_LEN: u8 = 4;
 
-// Curve and migration (design items 13 and 14). Mother: 65% on the curve, 30% into the pool, 5% reserved; child: 70% on the curve, 30% into the pool.
-
-pub const MOTHER_CURVE_BPS: u16 = 6_500;
-pub const MOTHER_POOL_BPS: u16 = 3_000;
-pub const CHILD_CURVE_BPS: u16 = 7_000;
-pub const CHILD_POOL_BPS: u16 = 3_000;
+// Curve and migration (design items 13 and 14). Mother: 70% on the curve, 25% into the pool, 5% reserved; child: 74% on the curve, 26% into the pool.
+pub const MOTHER_CURVE_BPS: u16 = 7_000;
+pub const MOTHER_POOL_BPS: u16 = 2_500;
+pub const CHILD_CURVE_BPS: u16 = 7_400;
+pub const CHILD_POOL_BPS: u16 = 2_600;
 /// Supply the curve cannot sell: 5% for the mother (50,000,000 tokens) and 0 for children. This is not a reserve deduction at pool creation: all 1,000,000,000 tokens are minted into the base vault and base reserve equals the full supply, so the 5% is simply unsellable by the curve and later withdrawn as leftover into dev_vault. Recorded here for reference only; the contract does not use it to compute reserves.
-
-
-
 pub const MOTHER_LEFTOVER_BPS: u16 = 500;
 pub const CHILD_LEFTOVER_BPS: u16 = 0;
 /// The pooled portion is locked permanently and the creator keeps no withdrawable share.
 pub const MIGRATION_LOCK_BPS: u16 = 10_000;
-/// Migration threshold: 400 SOL.
-pub const MIGRATION_QUOTE_THRESHOLD: u64 = 400 * 1_000_000_000;
+/// Migration threshold: 100 SOL.
+pub const MIGRATION_QUOTE_THRESHOLD: u64 = 100 * 1_000_000_000;
 
 // DBC internal PDA seeds and claim instructions. Only seeds appear here, never address literals: program ids come from the whitelist and PDAs are derived at runtime. Verified on devnet 2026-12-08: [pool_authority] is DBC's pool authority and [token_vault, mint, pool] are the two pool vaults.
 

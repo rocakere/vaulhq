@@ -5,6 +5,7 @@ pub mod exec;
 pub mod fees;
 pub mod mint;
 pub mod mint_v3;
+pub mod relaunch;
 pub mod vaults;
 pub mod whitelist;
 
@@ -15,5 +16,6 @@ pub use exec::*;
 pub use fees::*;
 pub use mint::*;
 pub use mint_v3::*;
+pub use relaunch::*;
 pub use vaults::*;
 pub use whitelist::*;

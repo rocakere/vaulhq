@@ -1,0 +1,50 @@
+{
+  "schema": "vaul-release-freeze/v1",
+  "project": "Vaul",
+  "program": "fair-core",
+  "program_id": "fairMPLfy3SzF2zXoM326YFg4K4dku3b79Nq44JJd7f",
+  "program_data": "HJSj1sjnHrHvPTLoEZvDdNeB3p7gsoqusEHS1XS5XbpS",
+  "status": "release-candidate-frozen",
+  "frozen_at": "2026-12-29",
+  "networks": {
+    "devnet": {
+      "program_id": "fairMPLfy3SzF2zXoM326YFg4K4dku3b79Nq44JJd7f",
+      "program_data": "HJSj1sjnHrHvPTLoEZvDdNeB3p7gsoqusEHS1XS5XbpS",
+      "upgrade_authority": "JAw2puwRMQ3z29sv7LnHn5x12SprJfVhCg6qQUeq4DHk",
+      "onchain_elf_sha256": "bd424153e38499b19c91082dc967d3073158dc794bc93c68b866b8c3d895bcb9",
+      "onchain_elf_bytes": 858704,
+      "onchain_match": true
+    },
+    "mainnet": {
+      "program_id": "fairMPLfy3SzF2zXoM326YFg4K4dku3b79Nq44JJd7f",
+      "program_data": "HJSj1sjnHrHvPTLoEZvDdNeB3p7gsoqusEHS1XS5XbpS",
+      "upgrade_authority": "9G94KPpvS297Fk9DgH8oi1aif2hbBkdEqutWiV6HnoCb",
+      "onchain_match": false,
+      "status": "not-upgraded-yet"
+    }
+  },
+  "artifact": {
+    "name": "fair_core.so",
+    "bytes": 858704,
+    "sha256": "bd424153e38499b19c91082dc967d3073158dc794bc93c68b866b8c3d895bcb9"
+  },
+  "idl": {
+    "path": "idl/fair_core.json",
+    "sha256": "0855d248c781df98bf89ab9c2f9ec25a3b9cfe10cd065e0daaaf5dea71c15619"
+  },
+  "instructions": 32,
+  "parameters": {
+    "migration_quote_threshold_sol": 100,
+    "mother_curve_bps": 7000,
+    "mother_pool_bps": 2500,
+    "mother_leftover_bps": 500,
+    "child_curve_bps": 7400,
+    "child_pool_bps": 2600,
+    "child_leftover_bps": 0
+  },
+  "toolchain": {
+    "solana_agave": "4.4.1",
+    "sbpf": "v3",
+    "anchor": "0.31.0"
+  }
+}

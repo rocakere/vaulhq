@@ -58,7 +58,7 @@ pub fn verify_curve_pool(
     let ordered = derive(mint, &wsol) == *pool_key || derive(&wsol, mint) == *pool_key;
     require!(ordered, FairError::CurveShapeMismatch);
 
-    // 4. Table conventions: migration threshold 400 SOL and total supply 1,000,000,000, both mandatory since the offsets are forced non-zero.
+    // 4. Table conventions: migration threshold 100 SOL and total supply 1,000,000,000, both mandatory since the offsets are forced non-zero.
     require_eq!(
         u64_at(cfg_data, a.cfg_threshold_off as usize)?,
         MIGRATION_QUOTE_THRESHOLD,
@@ -70,7 +70,7 @@ pub fn verify_curve_pool(
         FairError::CurveShapeMismatch
     );
 
-    // 5. At creation the pool must hold the full 1,000,000,000. The curve program mints preMigrationTokenSupply (1e15) into the base vault and counts all of it in base_reserve, and the 5% mother reserve sits there too, unreachable by the curve mathematics because the curve only sells 650,000,000. The split happens at migration: 300,000,000 go into DAMM permanent lock and 50,000,000 stay as leftover for withdraw_leftover. Only an upper bound is checked here, greater than zero and at most the total supply, because the pool address is already a hard PDA anchor from step 3 and a strict equality would open a fatal window: pool creation, creator transfer and registration are three separate transactions, so any buy inserted in between would make the pool permanently unregisterable and stall the launch.
+    // 5. At creation the pool must hold the full 1,000,000,000. The curve program mints preMigrationTokenSupply (1e15) into the base vault and counts all of it in base_reserve, and the 5% mother reserve sits there too, unreachable by the curve mathematics because the curve only sells 700,000,000. The split happens at migration: 250,000,000 go into DAMM permanent lock and 50,000,000 stay as leftover for withdraw_leftover. Only an upper bound is checked here, greater than zero and at most the total supply, because the pool address is already a hard PDA anchor from step 3 and a strict equality would open a fatal window: pool creation, creator transfer and registration are three separate transactions, so any buy inserted in between would make the pool permanently unregisterable and stall the launch.
 
 
 
@@ -156,12 +156,33 @@ pub struct BindPool<'info> {
     /// CHECK: pool vault b (same as above)
     pub vault_b: UncheckedAccount<'info>,
 
+    /// CHECK: singleton relaunch receipt PDA; empty before reset, initialized once after reset
+    #[account(seeds = [MOTHER_RELAUNCH_RECEIPT_SEED], bump)]
+    pub mother_relaunch_receipt: UncheckedAccount<'info>,
+
     pub token_a_program: Interface<'info, TokenInterface>,
     pub token_b_program: Interface<'info, TokenInterface>,
 }
 
 pub fn bind_pool(ctx: Context<BindPool>) -> Result<()> {
-    require!(!ctx.accounts.config.paused, FairError::Paused);
+    let receipt_ai = ctx.accounts.mother_relaunch_receipt.to_account_info();
+    let receipt_initialized = receipt_ai.owner == &crate::ID && !receipt_ai.data_is_empty();
+    require!(
+        receipt_initialized
+            || (receipt_ai.owner == &anchor_lang::system_program::ID
+                && receipt_ai.data_is_empty()),
+        FairError::InvalidReceipt
+    );
+    let is_mother_mint = ctx.accounts.token_config.mint == ctx.accounts.config.mother_mint
+        && ctx.accounts.config.mother_mint != Pubkey::default();
+    require!(
+        !ctx.accounts.config.paused || (receipt_initialized && is_mother_mint),
+        FairError::Paused
+    );
+    require!(
+        !ctx.accounts.token_config.is_retired(),
+        FairError::TokenRetired
+    );
     // Position selection authority: must be config.ops. No other address, admin included, may do it; admin handles upgrades and upgrade authority while ops handles fund movements, and the two never mix.
 
     require_keys_eq!(
@@ -271,7 +292,7 @@ pub fn bind_pool(ctx: Context<BindPool>) -> Result<()> {
             .ok_or(FairError::InvalidPosition)?;
         let prog_id = *holder.owner;
         require!(token_like(&prog_id), FairError::InvalidPosition);
-        let expected_owner = if ctx.accounts.token_config.is_mother {
+        let expected_owner = if is_mother_mint {
             ctx.accounts.config.key()
         } else {
             ctx.accounts.token_config.key()
@@ -380,7 +401,7 @@ pub fn bind_pool(ctx: Context<BindPool>) -> Result<()> {
     }
 
 
-    let is_mother = ctx.accounts.token_config.is_mother;
+    let is_mother = is_mother_mint;
     let tc = &mut ctx.accounts.token_config;
     tc.pool = ctx.accounts.pool.key();
     tc.position = ctx.accounts.position.key();

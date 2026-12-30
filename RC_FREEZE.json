@@ -5,7 +5,7 @@
   "program_id": "fairMPLfy3SzF2zXoM326YFg4K4dku3b79Nq44JJd7f",
   "program_data": "HJSj1sjnHrHvPTLoEZvDdNeB3p7gsoqusEHS1XS5XbpS",
   "status": "release-candidate-frozen",
-  "frozen_at": "2026-12-30",
+  "frozen_at": "2026-12-31",
   "networks": {
     "devnet": {
       "program_id": "fairMPLfy3SzF2zXoM326YFg4K4dku3b79Nq44JJd7f",
@@ -36,7 +36,7 @@
     "sha256": "24495d66d255febb08931392aaa0d8cfb131b5e0938f65b3b62e2323a500009f",
     "regenerated_match": true
   },
-  "instructions": 32,
+  "instructions": 39,
   "parameters": {
     "migration_quote_threshold_sol": 100,
     "mother_curve_bps": 7000,

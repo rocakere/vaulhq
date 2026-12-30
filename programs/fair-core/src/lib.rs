@@ -56,6 +56,10 @@ pub mod fair_core {
     }
 
     // ---------- minting ----------
+    pub fn precommit_mother_mint(ctx: Context<PrecommitMotherMint>) -> Result<()> {
+        instructions::mint::precommit_mother_mint(ctx)
+    }
+
     pub fn create_mother_mint(ctx: Context<CreateMotherMint>, meta: TokenMeta) -> Result<()> {
         instructions::mint::create_mother_mint(ctx, meta)
     }
@@ -133,6 +137,21 @@ pub mod fair_core {
         instructions::whitelist::allow_damm(ctx, args)
     }
 
+    pub fn allow_damm_vesting(
+        ctx: Context<AllowDammVesting>,
+        args: AllowDammVestingArgs,
+    ) -> Result<()> {
+        instructions::whitelist::allow_damm_vesting(ctx, args)
+    }
+
+    pub fn set_damm_vesting_flags(
+        ctx: Context<ToggleDammVesting>,
+        active: bool,
+        reclaim_active: bool,
+    ) -> Result<()> {
+        instructions::whitelist::set_damm_vesting_flags(ctx, active, reclaim_active)
+    }
+
     pub fn set_damm_active(ctx: Context<ToggleDamm>, active: bool) -> Result<()> {
         instructions::whitelist::set_damm_active(ctx, active)
     }
@@ -197,6 +216,24 @@ pub mod fair_core {
     // ---------- curve and migration ----------
     pub fn bind_pool(ctx: Context<BindPool>) -> Result<()> {
         instructions::curve::bind_pool(ctx)
+    }
+
+    pub fn bind_pool_vesting(ctx: Context<BindPoolVesting>) -> Result<()> {
+        instructions::curve::bind_pool_vesting(ctx)
+    }
+
+    pub fn check_dead_pool(ctx: Context<CheckDeadPool>) -> Result<()> {
+        instructions::dead_pool::check_dead_pool(ctx)
+    }
+
+    pub fn announce_dead_pool(ctx: Context<AnnounceDeadPool>) -> Result<()> {
+        instructions::dead_pool::announce_dead_pool(ctx)
+    }
+
+    pub fn reclaim_dead_pool<'info>(
+        ctx: Context<'_, '_, '_, 'info, ReclaimDeadPool<'info>>,
+    ) -> Result<()> {
+        instructions::dead_pool::reclaim_dead_pool(ctx)
     }
 
     // ---------- hand-rolled AMM instructions ----------

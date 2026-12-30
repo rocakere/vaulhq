@@ -1,5 +1,6 @@
 pub mod admin;
 pub mod curve;
+pub mod dead_pool;
 pub mod dividend;
 pub mod exec;
 pub mod fees;
@@ -11,6 +12,7 @@ pub mod whitelist;
 
 pub use admin::*;
 pub use curve::*;
+pub use dead_pool::*;
 pub use dividend::*;
 pub use exec::*;
 pub use fees::*;

@@ -93,6 +93,20 @@ pub fn close_account_signed<'info>(
     Ok(())
 }
 
+
+/// A child mint must carry the four-character base58 suffix `VAUL`.
+///
+/// Base58 of a 32-byte public key preserves the trailing digits as the
+/// big-endian value modulo 58^4, so this needs no string allocation.
+pub fn mint_has_vaul_suffix(mint: &Pubkey) -> bool {
+    use crate::constants::{VAUL_SUFFIX_MOD, VAUL_SUFFIX_VALUE};
+    let mut rem = 0u64;
+    for byte in mint.as_ref() {
+        rem = (rem * 256 + *byte as u64) % VAUL_SUFFIX_MOD;
+    }
+    rem == VAUL_SUFFIX_VALUE
+}
+
 /// Read a Pubkey at offset off in any account's data.
 pub fn pubkey_at(data: &[u8], off: usize) -> Result<Pubkey> {
     require!(data.len() >= off + 32, crate::errors::FairError::CurveShapeMismatch);
@@ -457,5 +471,17 @@ mod tests {
     fn damm_config_happy_path_passes() {
         let buf = cfg_buf(dbc_authority(), crate::constants::DAMM_CONFIG_DISC, 328);
         assert!(verify_damm_config_guarded(&DAMM, &CFG, &CFG, &DAMM, &buf, &DBC).is_ok());
+    }
+
+    #[test]
+    fn vaul_suffix_matches_base58_tail() {
+        let mut bytes = [0u8; 32];
+        bytes[29] = 0x53;
+        bytes[30] = 0xd8;
+        bytes[31] = 0xd5;
+        let mint = Pubkey::new_from_array(bytes);
+        assert!(mint.to_string().ends_with("VAUL"), "{}", mint);
+        assert!(mint_has_vaul_suffix(&mint));
+        assert!(!mint_has_vaul_suffix(&Pubkey::new_from_array([0u8; 32])));
     }
 }

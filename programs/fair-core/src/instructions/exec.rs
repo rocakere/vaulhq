@@ -173,6 +173,14 @@ pub fn burn_buyback(ctx: Context<BurnBuyback>, min_fair_out: u64) -> Result<()> 
         !ctx.accounts.token_config.is_retired(),
         FairError::TokenRetired
     );
+    require!(
+        ctx.accounts.token_config.is_mother,
+        FairError::MotherMintNotLaunched
+    );
+    require!(
+        ctx.accounts.token_config.migrated,
+        FairError::PoolNotBound
+    );
     // Only the buyback operator registered in config (the keeper hot key) may call this. If anyone could, the timing of the next buyback would be predictable and sell orders placed in front would eat our spread. With single-signer execution outsiders cannot see when the buy happens, and the money can still only be spent buying the mother token at market and burning it.
 
 
@@ -475,6 +483,14 @@ pub fn add_liquidity_vault(
     require!(
         !ctx.accounts.token_config.is_retired(),
         FairError::TokenRetired
+    );
+    require!(
+        ctx.accounts.token_config.is_mother,
+        FairError::MotherMintNotLaunched
+    );
+    require!(
+        ctx.accounts.token_config.migrated,
+        FairError::PoolNotBound
     );
     require!(liquidity_delta > 0, FairError::InvalidParameter);
     require!(min_fair_out > 0, FairError::InvalidParameter);

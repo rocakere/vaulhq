@@ -8,7 +8,9 @@ pub struct Config {
     pub admin: Pubkey,
     /// Candidate for the two-step transfer.
     pub pending_admin: Pubkey,
-    /// Mother mint, written once by create_mother_mint.
+    /// Mother mint. Holds the precommitted planned mint before launch, then the
+    /// launched mother mint; precommit writes it first and create_mother_mint
+    /// requires the passed mint to match it.
     pub mother_mint: Pubkey,
     /// Final owner of the 5% reserve; immutable after initialization.
     pub dev_beneficiary: Pubkey,
@@ -106,7 +108,10 @@ impl TokenConfig {
     }
 
     pub fn is_current_mother(&self, config: &Config) -> bool {
-        self.mint != Pubkey::default() && self.mint == config.mother_mint
+        self.mint != Pubkey::default()
+            && self.mint == config.mother_mint
+            && self.is_mother
+            && !self.is_retired()
     }
 }
 
@@ -203,6 +208,105 @@ pub struct AllowedDamm {
     pub disc_claim_fee: [u8; 8],
 
     pub active: bool,
+    pub bump: u8,
+}
+
+/// Vesting-mode DAMM whitelist for future child pools. Kept separate from
+/// AllowedDamm because existing rows are seeded by (program, migration_config).
+#[account]
+#[derive(InitSpace)]
+pub struct AllowedDammVesting {
+    pub dbc_program: Pubkey,
+    pub dbc_config: Pubkey,
+    pub program: Pubkey,
+    pub migration_config: Pubkey,
+
+    pub position_unlocked_liq_off: u16,
+    pub position_vested_liq_off: u16,
+
+    pub pool_reward_infos_off: u16,
+    pub reward_info_stride: u16,
+    pub reward_info_count: u8,
+    pub reward_info_initialized_off: u16,
+    pub reward_info_mint_off: u16,
+    pub reward_info_vault_off: u16,
+
+    pub disc_refresh_vesting: [u8; 8],
+    pub disc_remove_all_liquidity: [u8; 8],
+    pub disc_close_position: [u8; 8],
+    pub disc_claim_reward: [u8; 8],
+
+    pub active: bool,
+    pub reclaim_active: bool,
+    pub bump: u8,
+}
+
+/// Per-child graduation anchor written once by bind_pool_vesting.
+#[account]
+#[derive(InitSpace)]
+pub struct VestingBinding {
+    pub token_config: Pubkey,
+    pub mint: Pubkey,
+    pub pool: Pubkey,
+    pub position: Pubkey,
+    pub position_nft: Pubkey,
+    pub graduated_at: i64,
+    pub bump: u8,
+}
+
+/// Permissionless checkpoint record for the 85% / 7-day streak.
+#[account]
+#[derive(InitSpace)]
+pub struct DeadPoolStreak {
+    pub token_config: Pubkey,
+    pub pool: Pubkey,
+    pub streak_start: i64,
+    pub last_checkpoint: i64,
+    pub last_ratio_bps: u16,
+    pub qualified_at: i64,
+    pub bump: u8,
+}
+
+/// Immutable announcement record opening the 7-day exit window.
+#[account]
+#[derive(InitSpace)]
+pub struct DeadPoolNotice {
+    pub token_config: Pubkey,
+    pub mint: Pubkey,
+    pub pool: Pubkey,
+    pub position: Pubkey,
+    pub graduated_at: i64,
+    pub streak_start: i64,
+    pub qualified_at: i64,
+    pub ratio_bps_at_qualified: u16,
+    pub announced_at: i64,
+    pub announced_by: Pubkey,
+    pub bump: u8,
+}
+
+/// Final receipt for protocol-position LP reclaim.
+#[account]
+#[derive(InitSpace)]
+pub struct DeadPoolReceipt {
+    pub mint: Pubkey,
+    pub pool: Pubkey,
+    pub position: Pubkey,
+    pub caller: Pubkey,
+    pub base_burned: u64,
+    pub existing_wsol_fee: u64,
+    pub new_fee_wsol: u64,
+    pub fee_wsol_total: u64,
+    pub fee_creator_share: u64,
+    pub fee_burn_share: u64,
+    pub fee_liq_share: u64,
+    pub lp_principal_wsol: u64,
+    pub burn_share: u64,
+    pub dividend_share: u64,
+    pub liq_share: u64,
+    pub ops_share: u64,
+    pub rent_to_ops: u64,
+    pub reward_slots_claimed: u8,
+    pub at: i64,
     pub bump: u8,
 }
 

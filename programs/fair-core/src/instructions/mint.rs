@@ -105,6 +105,109 @@ fn verify_curve_backed_mint<'info>(
 
 // ---------------------------------------------------------------- mother token
 
+/// Precommit the future mother mint so children can launch first. The actual
+/// mother registration still goes through `create_mother_mint`, which must use
+/// this exact mint.
+#[derive(Accounts)]
+pub struct PrecommitMotherMint<'info> {
+    #[account(mut)]
+    pub admin: Signer<'info>,
+
+    #[account(
+        mut,
+        seeds = [CONFIG_SEED],
+        bump = config.bump,
+        has_one = admin @ FairError::Unauthorized
+    )]
+    pub config: Account<'info, Config>,
+
+    /// CHECK: planned mother mint address; must not already be an initialized mint
+    pub planned_mother_mint: UncheckedAccount<'info>,
+
+    /// Planned TokenConfig PDA, initialized as an empty placeholder so nobody
+    /// can grief its later create_mother_mint `init` with a 1-lamport transfer.
+    #[account(
+        init,
+        payer = admin,
+        space = 8 + TokenConfig::INIT_SPACE,
+        seeds = [TOKEN_CONFIG_SEED, planned_mother_mint.key().as_ref()],
+        bump
+    )]
+    pub planned_token_config: Account<'info, TokenConfig>,
+
+    /// Planned LaunchReceipt PDA, initialized as an empty placeholder for the
+    /// same reason; create_mother_mint fills it in later.
+    #[account(
+        init,
+        payer = admin,
+        space = 8 + LaunchReceipt::INIT_SPACE,
+        seeds = [LAUNCH_RECEIPT_SEED, planned_mother_mint.key().as_ref()],
+        bump
+    )]
+    pub planned_launch_receipt: Account<'info, LaunchReceipt>,
+
+    /// CHECK: planned RetiredToken PDA; must be empty before precommit
+    #[account(seeds = [RETIRED_TOKEN_SEED, planned_mother_mint.key().as_ref()], bump)]
+    pub planned_retired_token: UncheckedAccount<'info>,
+
+    /// CHECK: singleton relaunch receipt PDA; when present its pinned mint must match
+    #[account(seeds = [MOTHER_RELAUNCH_RECEIPT_SEED], bump)]
+    pub mother_relaunch_receipt: UncheckedAccount<'info>,
+
+    pub system_program: Program<'info, System>,
+}
+
+pub fn precommit_mother_mint(ctx: Context<PrecommitMotherMint>) -> Result<()> {
+    let config = &mut ctx.accounts.config;
+    require!(
+        config.mother_mint == Pubkey::default(),
+        FairError::MotherMintAlreadyPrecommitted
+    );
+
+    let planned_key = ctx.accounts.planned_mother_mint.key();
+    require!(planned_key != Pubkey::default(), FairError::InvalidParameter);
+
+    let system_id = anchor_lang::system_program::ID;
+    let mint_ai = ctx.accounts.planned_mother_mint.to_account_info();
+    require!(
+        mint_ai.owner == &system_id && mint_ai.data_is_empty() && !mint_ai.executable,
+        FairError::PlannedMotherMintExists
+    );
+
+    for ai in [ctx.accounts.planned_retired_token.to_account_info()] {
+        require!(
+            ai.owner == &system_id && ai.data_is_empty() && !ai.executable,
+            FairError::PrecommitAccountOccupied
+        );
+    }
+
+    let receipt_ai = ctx.accounts.mother_relaunch_receipt.to_account_info();
+    if receipt_ai.owner == &crate::ID {
+        let data = receipt_ai.try_borrow_data()?;
+        let mut slice: &[u8] = &data;
+        let receipt = MotherRelaunchReceipt::try_deserialize(&mut slice)?;
+        require_eq!(
+            receipt.bump,
+            ctx.bumps.mother_relaunch_receipt,
+            FairError::InvalidReceipt
+        );
+        require_keys_eq!(
+            receipt.new_mother_mint,
+            planned_key,
+            FairError::ReceiptMismatch
+        );
+    } else {
+        require!(
+            receipt_ai.owner == &system_id && receipt_ai.data_is_empty(),
+            FairError::InvalidReceipt
+        );
+    }
+
+    config.mother_mint = planned_key;
+    emit!(MotherMintPrecommitted { mint: planned_key });
+    Ok(())
+}
+
 #[derive(Accounts)]
 pub struct CreateMotherMint<'info> {
     #[account(mut)]
@@ -156,7 +259,7 @@ pub struct CreateMotherMint<'info> {
     pub dev_vault_ata: InterfaceAccount<'info, TokenAccount>,
 
     #[account(
-        init,
+        init_if_needed,
         payer = admin,
         space = 8 + TokenConfig::INIT_SPACE,
         seeds = [TOKEN_CONFIG_SEED, mother_mint.key().as_ref()],
@@ -165,7 +268,7 @@ pub struct CreateMotherMint<'info> {
     pub token_config: Account<'info, TokenConfig>,
 
     #[account(
-        init,
+        init_if_needed,
         payer = admin,
         space = 8 + LaunchReceipt::INIT_SPACE,
         seeds = [LAUNCH_RECEIPT_SEED, mother_mint.key().as_ref()],
@@ -185,10 +288,14 @@ pub struct CreateMotherMint<'info> {
 }
 
 pub fn create_mother_mint(ctx: Context<CreateMotherMint>, meta: TokenMeta) -> Result<()> {
-    require!(
-        ctx.accounts.config.mother_mint == Pubkey::default(),
-        FairError::MotherMintExists
-    );
+    let planned = ctx.accounts.config.mother_mint;
+    if planned != Pubkey::default() {
+        require_keys_eq!(
+            ctx.accounts.mother_mint.key(),
+            planned,
+            FairError::MotherMintMismatch
+        );
+    }
 
     // After the one-shot relaunch receipt exists, the next mother is permanently pinned to
     // receipt.new_mother_mint and receipt.new_dbc_config. Before the first launch the PDA is
@@ -264,6 +371,19 @@ pub fn create_mother_mint(ctx: Context<CreateMotherMint>, meta: TokenMeta) -> Re
         );
     }
 
+    require!(
+        ctx.accounts.token_config.mint == Pubkey::default()
+            && ctx.accounts.token_config.creator == Pubkey::default()
+            && !ctx.accounts.token_config.is_mother,
+        FairError::PrecommitAccountOccupied
+    );
+    require!(
+        ctx.accounts.launch_receipt.mint == Pubkey::default()
+            && ctx.accounts.launch_receipt.mother_mint == Pubkey::default()
+            && !ctx.accounts.launch_receipt.is_mother,
+        FairError::PrecommitAccountOccupied
+    );
+
     let now = Clock::get()?.unix_timestamp;
     let mint_key = ctx.accounts.mother_mint.key();
 
@@ -325,7 +445,11 @@ pub struct CreateChildToken<'info> {
 
     /// The child mint whose pool the curve program already built and fully minted. Recognized here only. The signer is the anti-front-running guard: the registrant must hold this mint's key, see the note in the handler.
 
-    #[account(signer, mint::token_program = token_program)]
+    #[account(
+        signer,
+        mint::token_program = token_program,
+        constraint = child_mint.key() != config.mother_mint @ FairError::MotherMintCannotBeChild
+    )]
     pub child_mint: InterfaceAccount<'info, Mint>,
 
     #[account(
@@ -369,6 +493,22 @@ pub struct CreateChildToken<'info> {
     pub system_program: Program<'info, System>,
 }
 
+/// Shared gate for every child entry (legacy, v2 and v3): a precommitted
+/// mother mint may never be registered as a child, and every child mint must
+/// carry the VAUL base58 suffix.
+pub(crate) fn verify_child_mint(config: &Config, child_mint: &Pubkey) -> Result<()> {
+    require_keys_neq!(
+        *child_mint,
+        config.mother_mint,
+        FairError::MotherMintCannotBeChild
+    );
+    require!(
+        crate::utils::mint_has_vaul_suffix(child_mint),
+        FairError::ChildMintSuffixInvalid
+    );
+    Ok(())
+}
+
 /// Legacy entry. It takes the fixed-size `TokenMeta` exactly as before and hands it straight to
 /// the shared implementation: no validation, no conversion, so historical inputs (a URI of up
 /// to 200 bytes, arbitrary fixed-size bytes) keep behaving exactly as they did.
@@ -392,6 +532,7 @@ pub fn create_child_token_v2(
     exit_program: Pubkey,
     exit_data_hash: [u8; 32],
 ) -> Result<()> {
+    verify_child_mint(&ctx.accounts.config, &ctx.accounts.child_mint.key())?;
     let name = meta.name.as_bytes();
     let symbol = meta.symbol.as_bytes();
     let uri = meta.uri.as_bytes();
@@ -422,6 +563,7 @@ pub(crate) fn create_child_token_impl(
     exit_data_hash: [u8; 32],
 ) -> Result<()> {
     require!(!ctx.accounts.config.paused, FairError::Paused);
+    verify_child_mint(&ctx.accounts.config, &ctx.accounts.child_mint.key())?;
     // Anti-front-running guard: the registering signer must be the pool creator. After the pool is built the creator has been transferred to the token_config PDA, whose address is publicly derivable, so comparing pool_creator against that PDA alone would let anyone who sees the pool call this instruction first, write themselves into tc.creator, and later collect this token's 85%. Only the creator holds the mint key, generated locally before pool creation and revealed at creation, so child_mint itself must sign; without the private key nobody can write the creator. The signer constraint is already in the account struct and is asserted again here in case it is removed later.
 
 
@@ -580,5 +722,10 @@ pub struct LaunchRecorded {
     pub pool: Pubkey,
     pub is_mother: bool,
     pub raised_lamports: u64,
+}
+
+#[event]
+pub struct MotherMintPrecommitted {
+    pub mint: Pubkey,
 }
 

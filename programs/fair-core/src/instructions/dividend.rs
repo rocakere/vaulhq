@@ -1,9 +1,10 @@
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::keccak;
+use anchor_lang::AccountDeserialize;
 
 use crate::constants::*;
 use crate::errors::FairError;
-use crate::state::{Config, DividendClaim, DividendRound};
+use crate::state::{Config, DividendClaim, DividendRound, TokenConfig};
 use crate::utils::move_lamports;
 
 /// Leaf: keccak256(0x00 || claimant || amount_le)
@@ -51,6 +52,11 @@ pub struct CreateDividendRound<'info> {
     )]
     pub config: Account<'info, Config>,
 
+    /// CHECK: current mother TokenConfig PDA. Parsed and checked in the handler so a
+    /// precommitted-but-not-launched mother fails with a clear error, not just account-not-found.
+    #[account(seeds = [TOKEN_CONFIG_SEED, config.mother_mint.as_ref()], bump)]
+    pub mother_token_config: UncheckedAccount<'info>,
+
     /// CHECK: dividend vault
     #[account(mut, address = config.dividend_vault @ FairError::VaultMismatch)]
     pub dividend_vault: UncheckedAccount<'info>,
@@ -75,6 +81,38 @@ pub fn create_dividend_round(
     snapshot_slot: u64,
 ) -> Result<()> {
     require!(!ctx.accounts.config.paused, FairError::Paused);
+    // A precommitted mother mint only opens child launches. Dividends are a
+    // mother-token value-capture flow and stay closed until the mother is both
+    // registered and migrated/bound, even if someone has funded the vault.
+    require!(
+        ctx.accounts.config.mother_mint != Pubkey::default(),
+        FairError::MotherMintMissing
+    );
+    {
+        let tc_ai = ctx.accounts.mother_token_config.to_account_info();
+        require!(
+            tc_ai.owner == &crate::ID && !tc_ai.data_is_empty(),
+            FairError::MotherMintNotLaunched
+        );
+        let data = tc_ai.try_borrow_data()?;
+        let mut slice: &[u8] = &data;
+        let tc = TokenConfig::try_deserialize(&mut slice)?;
+        require_keys_eq!(
+            tc.mint,
+            ctx.accounts.config.mother_mint,
+            FairError::MotherMintNotLaunched
+        );
+        require!(
+            tc.is_mother && !tc.is_retired(),
+            FairError::MotherMintNotLaunched
+        );
+        require!(
+            ctx.accounts.config.mother_created_at > 0
+                && tc.migrated
+                && tc.pool != Pubkey::default(),
+            FairError::MotherMintNotLaunched
+        );
+    }
     require!(total > 0, FairError::InvalidParameter);
     require!(root != [0u8; 32], FairError::InvalidParameter);
     // Limits follow version 0: no round below 20 SOL, since spreading it over every address would not even cover rent, and at most 200 SOL per round.

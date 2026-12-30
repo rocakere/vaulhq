@@ -15,6 +15,11 @@ pub const RETIRED_TOKEN_SEED: &[u8] = b"retired_token";
 pub const LEGACY_VAULT_DRAIN_SEED: &[u8] = b"legacy_vault_drain";
 pub const DIVIDEND_ROUND_SEED: &[u8] = b"dividend_round";
 pub const DIVIDEND_CLAIM_SEED: &[u8] = b"dividend_claim";
+pub const ALLOWED_DAMM_VESTING_SEED: &[u8] = b"allowed_damm_vesting";
+pub const VESTING_BINDING_SEED: &[u8] = b"vesting_binding";
+pub const DEAD_POOL_STREAK_SEED: &[u8] = b"dead_pool_streak";
+pub const DEAD_POOL_NOTICE_SEED: &[u8] = b"dead_pool_notice";
+pub const DEAD_POOL_RECEIPT_SEED: &[u8] = b"dead_pool_receipt";
 
 pub const BURN_VAULT_SEED: &[u8] = b"burn_vault";
 pub const DIVIDEND_VAULT_SEED: &[u8] = b"dividend_vault";
@@ -24,6 +29,12 @@ pub const DEV_VAULT_SEED: &[u8] = b"dev_vault";
 
 // ---------- The only allowed mint literal ----------
 pub const WSOL_MINT: Pubkey = pubkey!("So11111111111111111111111111111111111111112");
+
+/// Child mints must end in the base58 suffix `VAUL`. The last four base58
+/// characters are the 32-byte big-endian mint value modulo 58^4.
+pub const VAUL_SUFFIX_MOD: u64 = 11_316_496;
+/// Big-endian value of the four base58 digits `VAUL`.
+pub const VAUL_SUFFIX_VALUE: u64 = 5_494_997;
 
 // Supply and vesting. Mother and child share this shape: 1,000,000,000 tokens with 6 decimals.
 
@@ -227,3 +238,35 @@ pub const WSOL_ACCOUNT_LEN: usize = 165;
 // ---------- Misc ----------
 pub const MAX_EXIT_DATA_LEN: usize = 256;
 pub const MAX_PROOF_LEN: usize = 24;
+
+// ---------- dead-pool LP reclaim (future vesting child pools only) ----------
+pub const DAMM_POSITION_UNLOCKED_LIQ_OFF: u16 = 152;
+pub const DAMM_POSITION_VESTED_LIQ_OFF: u16 = 168;
+
+pub const DAMM_POOL_REWARD_INFOS_OFF: u16 = 728;
+pub const DAMM_REWARD_INFO_STRIDE: u16 = 192;
+pub const DAMM_REWARD_INFO_COUNT: u8 = 2;
+pub const DAMM_REWARD_INFO_INITIALIZED_OFF: u16 = 0;
+pub const DAMM_REWARD_INFO_MINT_OFF: u16 = 16;
+pub const DAMM_REWARD_INFO_VAULT_OFF: u16 = 48;
+
+pub const DAMM_DISC_REFRESH_VESTING: [u8; 8] = [9, 94, 216, 14, 116, 204, 247, 0];
+pub const DAMM_DISC_REMOVE_ALL_LIQUIDITY: [u8; 8] = [10, 51, 61, 35, 112, 105, 24, 85];
+pub const DAMM_DISC_CLOSE_POSITION: [u8; 8] = [123, 134, 81, 0, 49, 68, 98, 98];
+pub const DAMM_DISC_CLAIM_REWARD: [u8; 8] = [149, 95, 181, 242, 94, 90, 158, 162];
+
+/// 85% of current supply in the pool, hardcoded; not an admin parameter.
+pub const DEAD_POOL_MIN_BPS: u16 = 8_500;
+
+#[cfg(feature = "local-fast-dead-pool")]
+pub const DEAD_POOL_STREAK_SECS: i64 = 60;
+#[cfg(feature = "local-fast-dead-pool")]
+pub const DEAD_POOL_EXIT_WINDOW_SECS: i64 = 60;
+#[cfg(feature = "local-fast-dead-pool")]
+pub const DEAD_POOL_CHECKPOINT_MAX_GAP_SECS: i64 = 10;
+#[cfg(not(feature = "local-fast-dead-pool"))]
+pub const DEAD_POOL_STREAK_SECS: i64 = 7 * 86_400;
+#[cfg(not(feature = "local-fast-dead-pool"))]
+pub const DEAD_POOL_EXIT_WINDOW_SECS: i64 = 7 * 86_400;
+#[cfg(not(feature = "local-fast-dead-pool"))]
+pub const DEAD_POOL_CHECKPOINT_MAX_GAP_SECS: i64 = 3_600;

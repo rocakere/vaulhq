@@ -18,6 +18,7 @@ idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
 # Local validator integration tests only: shortens the dev reserve cliff and linear phase to 60s/600s.
 # Production builds must never enable this feature (the default build does not).
 local-fast-vest = []
+local-fast-dead-pool = []
 
 [dependencies]
 anchor-lang = { version = "0.31.0", features = ["init-if-needed"] }

@@ -135,4 +135,49 @@ pub enum FairError {
     InvalidZeroHolderProof,
     #[msg("config must be paused before reset")]
     ResetRequiresPause,
+    #[msg("mother mint is already precommitted")]
+    MotherMintAlreadyPrecommitted,
+    #[msg("mother mint does not match the precommitted mint")]
+    MotherMintMismatch,
+    #[msg("planned mother mint account already exists")]
+    PlannedMotherMintExists,
+    #[msg("precommit target account is already occupied")]
+    PrecommitAccountOccupied,
+    #[msg("precommitted mother mint cannot be launched as a child")]
+    MotherMintCannotBeChild,
+    #[msg("child mint must end with VAUL")]
+    ChildMintSuffixInvalid,
+    #[msg("mother mint is not launched and migrated")]
+    MotherMintNotLaunched,
+
+    #[msg("pool is not a vesting-mode child pool")]
+    NotVestingPool,
+    #[msg("mother token is not reclaimable through this path")]
+    MotherNotReclaimable,
+    #[msg("vesting binding is missing or mismatched")]
+    VestingBindingMissing,
+    #[msg("vesting liquidity is not mature")]
+    VestingNotMature,
+    #[msg("dead-pool streak account is missing or mismatched")]
+    DeadPoolStreakMissing,
+    #[msg("dead-pool streak has not reached seven days")]
+    DeadPoolNotQualified,
+    #[msg("dead-pool notice is missing or mismatched")]
+    DeadPoolNoticeMissing,
+    #[msg("dead-pool exit window has not elapsed")]
+    DeadPoolExitWindowNotElapsed,
+    #[msg("dead-pool reclaim is paused")]
+    DeadPoolReclaimPaused,
+    #[msg("dead-pool LP has already been reclaimed")]
+    DeadPoolAlreadyReclaimed,
+    #[msg("reward ATA is missing")]
+    RewardAtaMissing,
+    #[msg("reward account does not match the pool")]
+    RewardAccountMismatch,
+    #[msg("reward mint conflicts with base, WSOL or position NFT")]
+    RewardMintConflict,
+    #[msg("reward token program is unsupported or carries unverified extensions")]
+    RewardTokenProgramUnsupported,
+    #[msg("unexpected remaining accounts for reward slots")]
+    UnexpectedRemainingAccounts,
 }

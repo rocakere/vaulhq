@@ -5,7 +5,7 @@
   "program_id": "fairMPLfy3SzF2zXoM326YFg4K4dku3b79Nq44JJd7f",
   "program_data": "HJSj1sjnHrHvPTLoEZvDdNeB3p7gsoqusEHS1XS5XbpS",
   "status": "release-candidate-frozen",
-  "frozen_at": "2026-12-29",
+  "frozen_at": "2026-12-30",
   "networks": {
     "devnet": {
       "program_id": "fairMPLfy3SzF2zXoM326YFg4K4dku3b79Nq44JJd7f",
@@ -13,7 +13,8 @@
       "upgrade_authority": "JAw2puwRMQ3z29sv7LnHn5x12SprJfVhCg6qQUeq4DHk",
       "onchain_elf_sha256": "bd424153e38499b19c91082dc967d3073158dc794bc93c68b866b8c3d895bcb9",
       "onchain_elf_bytes": 858704,
-      "onchain_match": true
+      "onchain_match": false,
+      "status": "not-upgraded-to-final-rc-yet"
     },
     "mainnet": {
       "program_id": "fairMPLfy3SzF2zXoM326YFg4K4dku3b79Nq44JJd7f",
@@ -25,12 +26,15 @@
   },
   "artifact": {
     "name": "fair_core.so",
-    "bytes": 858704,
-    "sha256": "bd424153e38499b19c91082dc967d3073158dc794bc93c68b866b8c3d895bcb9"
+    "path": "/home/rocakere/fbv3b-prod-rc-20261230/target/deploy/fair_core.so",
+    "bytes": 1183576,
+    "sha256": "a34e2056225c0a8527b7129c2744dd450d2788977274a2403f6256029633bb04",
+    "build": "cargo build-sbf (default features; no local-fast-vest, no local-fast-dead-pool)"
   },
   "idl": {
     "path": "idl/fair_core.json",
-    "sha256": "0855d248c781df98bf89ab9c2f9ec25a3b9cfe10cd065e0daaaf5dea71c15619"
+    "sha256": "24495d66d255febb08931392aaa0d8cfb131b5e0938f65b3b62e2323a500009f",
+    "regenerated_match": true
   },
   "instructions": 32,
   "parameters": {
@@ -46,5 +50,29 @@
     "solana_agave": "4.4.1",
     "sbpf": "v3",
     "anchor": "0.31.0"
+  },
+  "source": {
+    "repository": "/home/rocakere/fbv3b",
+    "head": "ca0ee70a9649d0f4c3f67aacafac598186dd2436",
+    "tracked_diff_sha256": "9aa4948a4a87505986ec1662af635d4ebdb8945143a925fdf173116151ea746a",
+    "untracked_dead_pool_rs_sha256": "a9a10464ecee5c9af3d45f9f6377d1af7a222f7fc6ba42b62b2acdf653edb1c3",
+    "source_diff_sha256": "dbc6cd9860827ba12a5dedb970e9344c9b3e03b8659b24610ef6676882eb1e3f",
+    "dirty_files": [
+      "idl/fair_core.json",
+      "programs/fair-core/Cargo.toml",
+      "programs/fair-core/src/constants.rs",
+      "programs/fair-core/src/errors.rs",
+      "programs/fair-core/src/instructions/curve.rs",
+      "programs/fair-core/src/instructions/dividend.rs",
+      "programs/fair-core/src/instructions/exec.rs",
+      "programs/fair-core/src/instructions/mint.rs",
+      "programs/fair-core/src/instructions/mint_v3.rs",
+      "programs/fair-core/src/instructions/mod.rs",
+      "programs/fair-core/src/instructions/whitelist.rs",
+      "programs/fair-core/src/lib.rs",
+      "programs/fair-core/src/state.rs",
+      "programs/fair-core/src/utils.rs",
+      "programs/fair-core/src/instructions/dead_pool.rs"
+    ]
   }
 }

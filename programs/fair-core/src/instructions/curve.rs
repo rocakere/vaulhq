@@ -3,7 +3,10 @@ use anchor_spl::token_interface::{Mint, TokenInterface};
 
 use crate::constants::*;
 use crate::errors::FairError;
-use crate::state::{AllowedCurve, AllowedDamm, Config, TokenConfig};
+use crate::state::{
+    AllowedCurve, AllowedDamm, AllowedDammVesting, Config, DeadPoolStreak, TokenConfig,
+    VestingBinding,
+};
 use crate::utils::{pubkey_at, u128_at, u64_at, verify_damm_config_guarded, verify_damm_pool};
 
 /// Curve pool shape check shared by registration and migration, so nothing is validated one way at registration and another at runtime. Every offset comes from the whitelist row and allow_curve forces each to be non-zero, so there is no skip-this-check switch. Mother and child currently share the shape, since both pools hold 1,000,000,000 at creation; _is_mother is kept for a future fork.
@@ -413,6 +416,320 @@ pub fn bind_pool(ctx: Context<BindPool>) -> Result<()> {
     if is_mother {
         ctx.accounts.config.mother_created_at = Clock::get()?.unix_timestamp;
     }
+
+    emit!(PoolBound {
+        mint: mint_key,
+        pool: tc.pool,
+        position: tc.position,
+        position_nft: tc.position_nft,
+    });
+    Ok(())
+}
+
+#[derive(Accounts)]
+pub struct BindPoolVesting<'info> {
+    #[account(seeds = [CONFIG_SEED], bump = config.bump)]
+    pub config: Box<Account<'info, Config>>,
+
+    #[account(
+        mut,
+        seeds = [TOKEN_CONFIG_SEED, mint.key().as_ref()],
+        bump = token_config.bump,
+        constraint = token_config.mint == mint.key() @ FairError::InvalidParameter,
+        constraint = token_config.pool == Pubkey::default() @ FairError::PoolAlreadyBound,
+        constraint = token_config.curve_pool != Pubkey::default() @ FairError::LaunchNotRecorded
+    )]
+    pub token_config: Box<Account<'info, TokenConfig>>,
+
+    #[account(address = token_config.mint @ FairError::InvalidParameter)]
+    pub mint: Box<InterfaceAccount<'info, Mint>>,
+
+    #[account(
+        seeds = [ALLOWED_DAMM_SEED, damm_program.key().as_ref(), allowed_damm.migration_config.as_ref()],
+        bump = allowed_damm.bump
+    )]
+    pub allowed_damm: Box<Account<'info, AllowedDamm>>,
+
+    #[account(
+        seeds = [ALLOWED_DAMM_VESTING_SEED, dbc_program.key().as_ref(), dbc_config.key().as_ref()],
+        bump = allowed_damm_vesting.bump
+    )]
+    pub allowed_damm_vesting: Box<Account<'info, AllowedDammVesting>>,
+
+    /// CHECK: DBC program owning the new child table
+    pub dbc_program: UncheckedAccount<'info>,
+
+    /// CHECK: new child DBC table
+    pub dbc_config: UncheckedAccount<'info>,
+
+    #[account(mut)]
+    pub operator: Signer<'info>,
+
+    /// CHECK: external AMM program
+    pub damm_program: UncheckedAccount<'info>,
+
+    /// CHECK: pool
+    pub pool: UncheckedAccount<'info>,
+
+    /// CHECK: vesting position
+    pub position: UncheckedAccount<'info>,
+
+    pub position_nft: Box<InterfaceAccount<'info, Mint>>,
+
+    /// CHECK: pool vault a
+    pub vault_a: UncheckedAccount<'info>,
+    /// CHECK: pool vault b
+    pub vault_b: UncheckedAccount<'info>,
+
+    #[account(
+        init,
+        payer = operator,
+        space = 8 + VestingBinding::INIT_SPACE,
+        seeds = [VESTING_BINDING_SEED, token_config.key().as_ref()],
+        bump
+    )]
+    pub vesting_binding: Box<Account<'info, VestingBinding>>,
+
+    #[account(
+        init,
+        payer = operator,
+        space = 8 + DeadPoolStreak::INIT_SPACE,
+        seeds = [DEAD_POOL_STREAK_SEED, token_config.key().as_ref()],
+        bump
+    )]
+    pub dead_pool_streak: Box<Account<'info, DeadPoolStreak>>,
+
+    pub token_a_program: Interface<'info, TokenInterface>,
+    pub token_b_program: Interface<'info, TokenInterface>,
+    pub system_program: Program<'info, System>,
+}
+
+pub fn bind_pool_vesting(ctx: Context<BindPoolVesting>) -> Result<()> {
+    require!(!ctx.accounts.config.paused, FairError::Paused);
+    require!(
+        !ctx.accounts.token_config.is_mother,
+        FairError::MotherNotReclaimable
+    );
+    require!(
+        !ctx.accounts.token_config.is_retired(),
+        FairError::TokenRetired
+    );
+    require_keys_eq!(
+        ctx.accounts.operator.key(),
+        ctx.accounts.config.ops,
+        FairError::Unauthorized
+    );
+
+    let a = &ctx.accounts.allowed_damm;
+    require!(a.active, FairError::DammNotAllowed);
+    require_keys_eq!(
+        ctx.accounts.damm_program.key(),
+        a.program,
+        FairError::DammNotAllowed
+    );
+    require!(ctx.accounts.damm_program.executable, FairError::DammNotAllowed);
+
+    let v = &ctx.accounts.allowed_damm_vesting;
+    require!(v.active, FairError::NotVestingPool);
+    require_keys_eq!(v.program, a.program, FairError::NotVestingPool);
+    require_keys_eq!(
+        v.migration_config,
+        a.migration_config,
+        FairError::NotVestingPool
+    );
+    require_keys_eq!(
+        ctx.accounts.dbc_program.key(),
+        v.dbc_program,
+        FairError::DbcProgramMismatch
+    );
+    require_keys_eq!(
+        ctx.accounts.dbc_config.key(),
+        v.dbc_config,
+        FairError::DbcConfigMismatch
+    );
+    require_keys_eq!(
+        ctx.accounts.token_config.curve_config,
+        v.dbc_config,
+        FairError::DbcConfigMismatch
+    );
+    require!(
+        ctx.accounts.dbc_program.executable,
+        FairError::DbcProgramMismatch
+    );
+    require_keys_eq!(
+        *ctx.accounts.dbc_config.owner,
+        ctx.accounts.dbc_program.key(),
+        FairError::CurveOwnerMismatch
+    );
+
+    require!(
+        ctx.accounts.pool.owner == &a.program,
+        FairError::CurveOwnerMismatch
+    );
+    require!(
+        ctx.accounts.position.owner == &a.program,
+        FairError::CurveOwnerMismatch
+    );
+
+    let mint_key = ctx.accounts.mint.key();
+    let (mint_a, holder_a) = token_account_mint_holder(&ctx.accounts.vault_a)?;
+    let (mint_b, holder_b) = token_account_mint_holder(&ctx.accounts.vault_b)?;
+    require!(
+        mint_a == mint_key && mint_b == WSOL_MINT,
+        FairError::CurveShapeMismatch
+    );
+    let (damm_authority, _) =
+        Pubkey::find_program_address(&[DAMM_POOL_AUTHORITY_SEED], &a.program);
+    let pool_key = ctx.accounts.pool.key();
+    let by_pool = holder_a == pool_key && holder_b == pool_key;
+    let by_damm = holder_a == damm_authority && holder_b == damm_authority;
+    require!(by_pool || by_damm, FairError::CurveShapeMismatch);
+    let token_like = |k: &Pubkey| *k == anchor_spl::token::ID || *k == anchor_spl::token_2022::ID;
+    require!(
+        token_like(ctx.accounts.vault_a.owner) && token_like(ctx.accounts.vault_b.owner),
+        FairError::CurveShapeMismatch
+    );
+
+    require!(ctx.accounts.position_nft.decimals == 0, FairError::InvalidParameter);
+    require!(
+        ctx.accounts.position_nft.supply == 1,
+        FairError::InvalidParameter
+    );
+
+    let (expected_position, _) = Pubkey::find_program_address(
+        &[DAMM_POSITION_SEED, ctx.accounts.position_nft.key().as_ref()],
+        &a.program,
+    );
+    require_keys_eq!(
+        ctx.accounts.position.key(),
+        expected_position,
+        FairError::InvalidPosition
+    );
+    {
+        let data = ctx.accounts.position.try_borrow_data()?;
+        require_keys_eq!(
+            pubkey_at(&data, a.position_pool_off as usize)?,
+            ctx.accounts.pool.key(),
+            FairError::InvalidPosition
+        );
+        require_eq!(
+            u128_at(&data, a.position_locked_liq_off as usize)?,
+            0,
+            FairError::InvalidPosition
+        );
+        require!(
+            u128_at(&data, v.position_vested_liq_off as usize)? > 0,
+            FairError::InvalidPosition
+        );
+    }
+
+    {
+        let holder = ctx
+            .remaining_accounts
+            .first()
+            .ok_or(FairError::InvalidPosition)?;
+        let prog_id = *holder.owner;
+        require!(token_like(&prog_id), FairError::InvalidPosition);
+        let nft_key = ctx.accounts.position_nft.key();
+        let data = holder.try_borrow_data()?;
+        require!(data.len() >= WSOL_ACCOUNT_LEN, FairError::InvalidPosition);
+        require_keys_eq!(pubkey_at(&data, 0)?, nft_key, FairError::InvalidPosition);
+        require_keys_eq!(
+            pubkey_at(&data, 32)?,
+            ctx.accounts.token_config.key(),
+            FairError::InvalidPosition
+        );
+        require_eq!(u64_at(&data, 64)?, 1, FairError::InvalidPosition);
+    }
+
+    {
+        let curve_pool = ctx
+            .remaining_accounts
+            .get(1)
+            .ok_or(FairError::CurveShapeMismatch)?;
+        require_keys_eq!(
+            curve_pool.key(),
+            ctx.accounts.token_config.curve_pool,
+            FairError::CurveShapeMismatch
+        );
+        require_keys_eq!(
+            *curve_pool.owner,
+            ctx.accounts.dbc_program.key(),
+            FairError::CurveOwnerMismatch
+        );
+        let (dbc_authority, _) =
+            Pubkey::find_program_address(&[DBC_POOL_AUTHORITY_SEED], &v.dbc_program);
+        let pool_owner = *ctx.accounts.pool.owner;
+        let data = ctx.accounts.pool.try_borrow_data()?;
+        verify_damm_pool(a, &pool_owner, &mint_key, &pool_key, &data)?;
+        let token_a = pubkey_at(&data, a.pool_token_a_mint_off as usize)?;
+        let token_b = pubkey_at(&data, a.pool_token_b_mint_off as usize)?;
+        require!(
+            token_a == mint_key && token_b == WSOL_MINT,
+            FairError::CurveShapeMismatch
+        );
+        require_keys_eq!(
+            ctx.accounts.vault_a.key(),
+            pubkey_at(&data, a.pool_token_a_vault_off as usize)?,
+            FairError::VaultMismatch
+        );
+        require_keys_eq!(
+            ctx.accounts.vault_b.key(),
+            pubkey_at(&data, a.pool_token_b_vault_off as usize)?,
+            FairError::VaultMismatch
+        );
+        require!(
+            data.get(a.pool_collect_fee_mode_off as usize).copied()
+                == Some(a.collect_fee_mode_only_b),
+            FairError::CurveShapeMismatch
+        );
+        require_keys_eq!(
+            pubkey_at(&data, a.pool_creator_off as usize)?,
+            dbc_authority,
+            FairError::CurveShapeMismatch
+        );
+
+        let damm_config = ctx
+            .remaining_accounts
+            .get(2)
+            .ok_or(FairError::CurveShapeMismatch)?;
+        let cfg_owner = *damm_config.owner;
+        let cfg_data = damm_config.try_borrow_data()?;
+        verify_damm_config_guarded(
+            &ctx.accounts.damm_program.key(),
+            &a.migration_config,
+            damm_config.key,
+            &cfg_owner,
+            &cfg_data,
+            &v.dbc_program,
+        )?;
+    }
+
+    let now = Clock::get()?.unix_timestamp;
+    let tc_key = ctx.accounts.token_config.key();
+    let tc = &mut ctx.accounts.token_config;
+    tc.pool = ctx.accounts.pool.key();
+    tc.position = ctx.accounts.position.key();
+    tc.position_nft = ctx.accounts.position_nft.key();
+    tc.migrated = true;
+
+    let binding = &mut ctx.accounts.vesting_binding;
+    binding.token_config = tc_key;
+    binding.mint = mint_key;
+    binding.pool = tc.pool;
+    binding.position = tc.position;
+    binding.position_nft = tc.position_nft;
+    binding.graduated_at = now;
+    binding.bump = ctx.bumps.vesting_binding;
+
+    let st = &mut ctx.accounts.dead_pool_streak;
+    st.token_config = tc_key;
+    st.pool = tc.pool;
+    st.streak_start = 0;
+    st.last_checkpoint = 0;
+    st.last_ratio_bps = 0;
+    st.qualified_at = 0;
+    st.bump = ctx.bumps.dead_pool_streak;
 
     emit!(PoolBound {
         mint: mint_key,

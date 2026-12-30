@@ -2,7 +2,7 @@ use anchor_lang::prelude::*;
 
 use crate::constants::*;
 use crate::errors::FairError;
-use crate::state::{AllowedCurve, AllowedDamm, AllowedExit, Config};
+use crate::state::{AllowedCurve, AllowedDamm, AllowedDammVesting, AllowedExit, Config};
 use crate::instructions::mint::{loader_owned, token_like_owner};
 use crate::utils::verify_damm_config_guarded;
 
@@ -316,6 +316,172 @@ pub fn set_damm_active(ctx: Context<ToggleDamm>, active: bool) -> Result<()> {
         active,
     });
     Ok(())
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone)]
+pub struct AllowDammVestingArgs {
+    pub position_unlocked_liq_off: u16,
+    pub position_vested_liq_off: u16,
+    pub pool_reward_infos_off: u16,
+    pub reward_info_stride: u16,
+    pub reward_info_count: u8,
+    pub reward_info_initialized_off: u16,
+    pub reward_info_mint_off: u16,
+    pub reward_info_vault_off: u16,
+    pub disc_refresh_vesting: [u8; 8],
+    pub disc_remove_all_liquidity: [u8; 8],
+    pub disc_close_position: [u8; 8],
+    pub disc_claim_reward: [u8; 8],
+}
+
+#[derive(Accounts)]
+pub struct AllowDammVesting<'info> {
+    #[account(mut)]
+    pub admin: Signer<'info>,
+
+    #[account(seeds = [CONFIG_SEED], bump = config.bump, has_one = admin @ FairError::Unauthorized)]
+    pub config: Account<'info, Config>,
+
+    /// CHECK: DBC program that owns the new child curve table
+    pub dbc_program: UncheckedAccount<'info>,
+
+    /// CHECK: new child DBC table
+    pub dbc_config: UncheckedAccount<'info>,
+
+    /// CHECK: DAMM program
+    pub damm_program: UncheckedAccount<'info>,
+
+    /// CHECK: existing DAMM migration config
+    pub damm_migration_config: UncheckedAccount<'info>,
+
+    #[account(
+        seeds = [ALLOWED_DAMM_SEED, damm_program.key().as_ref(), damm_migration_config.key().as_ref()],
+        bump = allowed_damm.bump
+    )]
+    pub allowed_damm: Account<'info, AllowedDamm>,
+
+    #[account(
+        init,
+        payer = admin,
+        space = 8 + AllowedDammVesting::INIT_SPACE,
+        seeds = [ALLOWED_DAMM_VESTING_SEED, dbc_program.key().as_ref(), dbc_config.key().as_ref()],
+        bump
+    )]
+    pub allowed_damm_vesting: Account<'info, AllowedDammVesting>,
+
+    pub system_program: Program<'info, System>,
+}
+
+pub fn allow_damm_vesting(ctx: Context<AllowDammVesting>, args: AllowDammVestingArgs) -> Result<()> {
+    require!(ctx.accounts.dbc_program.executable, FairError::InvalidParameter);
+    require!(ctx.accounts.damm_program.executable, FairError::InvalidParameter);
+    require_keys_eq!(
+        *ctx.accounts.dbc_config.owner,
+        ctx.accounts.dbc_program.key(),
+        FairError::CurveOwnerMismatch
+    );
+    require_keys_eq!(
+        ctx.accounts.allowed_damm.program,
+        ctx.accounts.damm_program.key(),
+        FairError::DammConfigMismatch
+    );
+    require_keys_eq!(
+        ctx.accounts.allowed_damm.migration_config,
+        ctx.accounts.damm_migration_config.key(),
+        FairError::DammConfigMismatch
+    );
+    require!(
+        args.position_unlocked_liq_off > 0
+            && args.position_vested_liq_off > 0
+            && args.pool_reward_infos_off > 0
+            && args.reward_info_stride > 0
+            && args.reward_info_count > 0
+            && (args.reward_info_initialized_off as usize) < (args.reward_info_stride as usize)
+            && args.reward_info_mint_off > 0
+            && args.reward_info_vault_off > 0,
+        FairError::InvalidParameter
+    );
+    require!(
+        args.disc_refresh_vesting == DAMM_DISC_REFRESH_VESTING
+            && args.disc_remove_all_liquidity == DAMM_DISC_REMOVE_ALL_LIQUIDITY
+            && args.disc_close_position == DAMM_DISC_CLOSE_POSITION
+            && args.disc_claim_reward == DAMM_DISC_CLAIM_REWARD,
+        FairError::InvalidParameter
+    );
+
+    let a = &mut ctx.accounts.allowed_damm_vesting;
+    a.dbc_program = ctx.accounts.dbc_program.key();
+    a.dbc_config = ctx.accounts.dbc_config.key();
+    a.program = ctx.accounts.damm_program.key();
+    a.migration_config = ctx.accounts.damm_migration_config.key();
+    a.position_unlocked_liq_off = args.position_unlocked_liq_off;
+    a.position_vested_liq_off = args.position_vested_liq_off;
+    a.pool_reward_infos_off = args.pool_reward_infos_off;
+    a.reward_info_stride = args.reward_info_stride;
+    a.reward_info_count = args.reward_info_count;
+    a.reward_info_initialized_off = args.reward_info_initialized_off;
+    a.reward_info_mint_off = args.reward_info_mint_off;
+    a.reward_info_vault_off = args.reward_info_vault_off;
+    a.disc_refresh_vesting = args.disc_refresh_vesting;
+    a.disc_remove_all_liquidity = args.disc_remove_all_liquidity;
+    a.disc_close_position = args.disc_close_position;
+    a.disc_claim_reward = args.disc_claim_reward;
+    a.active = true;
+    a.reclaim_active = true;
+    a.bump = ctx.bumps.allowed_damm_vesting;
+
+    emit!(DammVestingAllowed {
+        dbc_program: a.dbc_program,
+        dbc_config: a.dbc_config,
+        program: a.program,
+        migration_config: a.migration_config,
+    });
+    Ok(())
+}
+
+#[derive(Accounts)]
+pub struct ToggleDammVesting<'info> {
+    pub admin: Signer<'info>,
+
+    #[account(seeds = [CONFIG_SEED], bump = config.bump, has_one = admin @ FairError::Unauthorized)]
+    pub config: Account<'info, Config>,
+
+    #[account(
+        mut,
+        seeds = [ALLOWED_DAMM_VESTING_SEED, allowed_damm_vesting.dbc_program.as_ref(), allowed_damm_vesting.dbc_config.as_ref()],
+        bump = allowed_damm_vesting.bump
+    )]
+    pub allowed_damm_vesting: Account<'info, AllowedDammVesting>,
+}
+
+pub fn set_damm_vesting_flags(
+    ctx: Context<ToggleDammVesting>,
+    active: bool,
+    reclaim_active: bool,
+) -> Result<()> {
+    ctx.accounts.allowed_damm_vesting.active = active;
+    ctx.accounts.allowed_damm_vesting.reclaim_active = reclaim_active;
+    emit!(DammVestingToggled {
+        dbc_config: ctx.accounts.allowed_damm_vesting.dbc_config,
+        active,
+        reclaim_active,
+    });
+    Ok(())
+}
+
+#[event]
+pub struct DammVestingAllowed {
+    pub dbc_program: Pubkey,
+    pub dbc_config: Pubkey,
+    pub program: Pubkey,
+    pub migration_config: Pubkey,
+}
+
+#[event]
+pub struct DammVestingToggled {
+    pub dbc_config: Pubkey,
+    pub active: bool,
+    pub reclaim_active: bool,
 }
 
 #[event]

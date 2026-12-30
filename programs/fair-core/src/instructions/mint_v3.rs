@@ -11,8 +11,8 @@ use anchor_lang::prelude::*;
 
 use crate::errors::FairError;
 use crate::instructions::mint::{
-    create_child_token_impl, CreateChildToken, TokenMeta, CHILD_NAME_MAX, CHILD_SYMBOL_MAX,
-    CHILD_URI_MAX,
+    create_child_token_impl, verify_child_mint, CreateChildToken, TokenMeta, CHILD_NAME_MAX,
+    CHILD_SYMBOL_MAX, CHILD_URI_MAX,
 };
 use crate::state::ExitMode;
 
@@ -33,6 +33,7 @@ pub fn create_child_token_v3(
     exit_program: Option<Pubkey>,
     exit_data_hash: Option<[u8; 32]>,
 ) -> Result<()> {
+    verify_child_mint(&ctx.accounts.config, &ctx.accounts.child_mint.key())?;
     let info = ctx.accounts.child_mint.to_account_info();
     let mint_key = info.key();
     let data = info.try_borrow_data()?;

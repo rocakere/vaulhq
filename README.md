@@ -10,14 +10,14 @@ scripts, no operational notes.
 | --- | --- |
 | Program ID | `fairMPLfy3SzF2zXoM326YFg4K4dku3b79Nq44JJd7f` |
 | Program name | `fair-core` (crate name kept for build and IDL compatibility) |
-| Status | Release candidate frozen for the next program upgrade. Neither Devnet nor mainnet has been upgraded to this build yet; both currently run the previous 39-instruction build. |
+| Status | Release candidate frozen for the next program upgrade. Devnet has been upgraded to this build (2026-12-31); mainnet has not and still runs the previous 39-instruction build. |
 | Upgrade authority | mainnet `9G94KPpvS297Fk9DgH8oi1aif2hbBkdEqutWiV6HnoCb` (cold wallet 1) · devnet `JAw2puwRMQ3z29sv7LnHn5x12SprJfVhCg6qQUeq4DHk` — neither revoked |
 | Instruction count | 38 |
 | Artifact | `fair_core.so`, 1,184,200 B |
 | Artifact sha256 | `930bcd42d06982c9de945e8b9c2e739a5ec20d7200ebef2af4dfd0fb676e12f3` |
 | IDL | `idl/fair_core.json` |
 | IDL sha256 | `b972796bd2164d8244cfd931d9b748c3e80295d1365337a3d2e04a8534046ae1` |
-| Devnet on-chain match | Not upgraded to this candidate yet; devnet currently holds the previous 39-instruction ELF (`a34e2056…bb04`, read over RPC on 2026-12-31) |
+| Devnet on-chain match | Devnet ProgramData `HJSj1sjnHrHvPTLoEZvDdNeB3p7gsoqusEHS1XS5XbpS` holds an ELF with exactly this sha256 (1,184,200 B, read over RPC on 2026-12-31 after upgrade) |
 | Mainnet on-chain match | Not upgraded to this candidate yet; mainnet currently holds the previous 39-instruction ELF (`a34e2056…bb04`, read over RPC on 2026-12-31) |
 | Verification | Local `solana-verify build --library-name fair_core --arch v3 --base-image solanafoundation/solana-verifiable-build:4.4.1` reproduces the same ELF (program hash `702bcc11…b99d`); not submitted for a new on-chain `solana-verify` record yet |
 | Toolchain | Solana/Agave **v4.4.1** (SBPF v3) + Anchor **0.31.0** |
@@ -111,14 +111,14 @@ old records keep serving old tokens with unchanged bytecode.
 | --- | --- |
 | Program ID | `fairMPLfy3SzF2zXoM326YFg4K4dku3b79Nq44JJd7f` |
 | 程序名 | `fair-core`（crate 名称保留，以兼容构建与 IDL） |
-| 状态 | 发布候选已冻结，等待下一次升级。Devnet 与主网**均尚未**升级到该构建，当前仍运行上一版 39 条指令构建。 |
+| 状态 | 发布候选已冻结，等待下一次升级。Devnet 已于 2026-12-31 升级到该构建；主网**尚未**升级，仍运行上一版 39 条指令构建。 |
 | 升级权限 | 主网 `9G94KPpvS297Fk9DgH8oi1aif2hbBkdEqutWiV6HnoCb`（冷钱包1）· devnet `JAw2puwRMQ3z29sv7LnHn5x12SprJfVhCg6qQUeq4DHk`，均未弃权 |
 | 指令数 | 38 |
 | 构建产物 | `fair_core.so`，1,184,200 B |
 | 产物 sha256 | `930bcd42d06982c9de945e8b9c2e739a5ec20d7200ebef2af4dfd0fb676e12f3` |
 | IDL | `idl/fair_core.json` |
 | IDL sha256 | `b972796bd2164d8244cfd931d9b748c3e80295d1365337a3d2e04a8534046ae1` |
-| Devnet 链上核对 | 尚未升级到本候选；devnet 当前为上一版 39 条指令 ELF（`a34e2056…bb04`，2026-12-31 经 RPC 读取） |
+| Devnet 链上核对 | devnet 的 ProgramData `HJSj1sjnHrHvPTLoEZvDdNeB3p7gsoqusEHS1XS5XbpS` 内 ELF 的 sha256 与本表完全一致（1,184,200 B，2026-12-31 升级后经 RPC 读取） |
 | 主网链上核对 | 尚未升级到本候选；主网当前为上一版 39 条指令 ELF（`a34e2056…bb04`，2026-12-31 经 RPC 读取） |
 | 验证状态 | 本地 `solana-verify build --library-name fair_core --arch v3 --base-image solanafoundation/solana-verifiable-build:4.4.1` 可复现同一 ELF（程序哈希 `702bcc11…b99d`）；尚未提交新的链上 `solana-verify` 记录 |
 | 工具链 | Solana/Agave **v4.4.1**（SBPF v3）+ Anchor **0.31.0** |

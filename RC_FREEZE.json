@@ -11,10 +11,10 @@
       "program_id": "fairMPLfy3SzF2zXoM326YFg4K4dku3b79Nq44JJd7f",
       "program_data": "HJSj1sjnHrHvPTLoEZvDdNeB3p7gsoqusEHS1XS5XbpS",
       "upgrade_authority": "JAw2puwRMQ3z29sv7LnHn5x12SprJfVhCg6qQUeq4DHk",
-      "onchain_elf_sha256": "a34e2056225c0a8527b7129c2744dd450d2788977274a2403f6256029633bb04",
-      "onchain_elf_bytes": 1183576,
-      "onchain_match": false,
-      "status": "not-upgraded-to-final-rc-yet"
+      "onchain_elf_sha256": "930bcd42d06982c9de945e8b9c2e739a5ec20d7200ebef2af4dfd0fb676e12f3",
+      "onchain_elf_bytes": 1184200,
+      "onchain_match": true,
+      "status": "upgraded-2026-12-31"
     },
     "mainnet": {
       "program_id": "fairMPLfy3SzF2zXoM326YFg4K4dku3b79Nq44JJd7f",

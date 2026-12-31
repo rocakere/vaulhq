@@ -14,6 +14,15 @@ use crate::utils::{close_account_signed, move_lamports, split_bps};
 /// Curve-phase and post-migration fees both land in the token's own TokenConfig account, so money never mixes between tokens and anyone can trigger the split without permission.
 
 
+/// The 85% child fee destination follows the token ExitMode, shared by every child fee split.
+pub(crate) fn child_fee_recipient(tc: &TokenConfig, config: &Config) -> Pubkey {
+    match tc.exit_mode {
+        ExitMode::Creator => tc.creator,
+        ExitMode::MotherLiquidity => config.liq_vault,
+        ExitMode::External => tc.exit_program,
+    }
+}
+
 fn claimable(ai: &AccountInfo) -> Result<u64> {
     let rent = Rent::get()?.minimum_balance(ai.data_len());
     Ok(ai.lamports().saturating_sub(rent))
@@ -68,7 +77,7 @@ pub fn split_mother_fees(ctx: Context<SplitMotherFees>) -> Result<()> {
             MOTHER_LIQ_BPS,
             MOTHER_OPS_BPS,
         ],
-    );
+    )?;
 
     move_lamports(&src, &ctx.accounts.burn_vault.to_account_info(), parts[0])?;
     move_lamports(
@@ -128,13 +137,7 @@ pub fn split_child_fees(ctx: Context<SplitChildFees>) -> Result<()> {
     let mint = tc.mint;
 
     // Hard comparison of the 85% exit: the address must be the only legal destination for that mode.
-    let expected: Pubkey = match tc.exit_mode {
-        ExitMode::Creator => tc.creator,
-        ExitMode::MotherLiquidity => ctx.accounts.config.liq_vault,
-        // External exit: the program account chosen by the creator at creation time, whose own logic decides how the money is used. Only the address is compared here, with no PDA derivation and no CPI notification, which is exactly the version 0 convention.
-
-        ExitMode::External => tc.exit_program,
-    };
+    let expected = child_fee_recipient(tc, &ctx.accounts.config);
     require_keys_eq!(
         ctx.accounts.creator_dest.key(),
         expected,
@@ -145,7 +148,7 @@ pub fn split_child_fees(ctx: Context<SplitChildFees>) -> Result<()> {
     let total = claimable(&src)?;
     require!(total > 0, FairError::NothingToSplit);
 
-    let parts = split_bps(total, &[CHILD_CREATOR_BPS, CHILD_BURN_BPS, CHILD_LIQ_BPS]);
+    let parts = split_bps(total, &[CHILD_CREATOR_BPS, CHILD_BURN_BPS, CHILD_LIQ_BPS])?;
 
     move_lamports(&src, &ctx.accounts.creator_dest.to_account_info(), parts[0])?;
     move_lamports(&src, &ctx.accounts.burn_vault.to_account_info(), parts[1])?;

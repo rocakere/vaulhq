@@ -240,6 +240,10 @@ pub const MAX_EXIT_DATA_LEN: usize = 256;
 pub const MAX_PROOF_LEN: usize = 24;
 
 // ---------- dead-pool LP reclaim (future vesting child pools only) ----------
+/// Current cp-amm Position account length (8-byte discriminator + 408-byte struct).
+pub const DAMM_POSITION_LEN: usize = 416;
+pub const DAMM_EVENT_AUTHORITY_SEED: &[u8] = b"__event_authority";
+
 pub const DAMM_POSITION_UNLOCKED_LIQ_OFF: u16 = 152;
 pub const DAMM_POSITION_VESTED_LIQ_OFF: u16 = 168;
 

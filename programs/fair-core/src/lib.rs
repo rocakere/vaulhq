@@ -116,10 +116,6 @@ pub mod fair_core {
         )
     }
 
-    pub fn retire_token(ctx: Context<RetireToken>, mint: Pubkey) -> Result<()> {
-        instructions::relaunch::retire_token(ctx, mint)
-    }
-
     pub fn drain_legacy_vaults(ctx: Context<DrainLegacyVaults>) -> Result<()> {
         instructions::relaunch::drain_legacy_vaults(ctx)
     }

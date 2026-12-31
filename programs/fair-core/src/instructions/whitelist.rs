@@ -239,7 +239,10 @@ pub fn allow_damm(ctx: Context<AllowDamm>, args: AllowDammArgs) -> Result<()> {
             && args.pool_collect_fee_mode_off > 0
             && args.pool_creator_off > 0
             && args.position_pool_off > 0
-            && args.position_locked_liq_off > 0,
+            && args.position_locked_liq_off > 0
+            && (args.position_locked_liq_off as usize)
+                .checked_add(32)
+                .map_or(false, |end| end <= DAMM_POSITION_LEN),
         FairError::InvalidParameter
     );
     // Fees and discriminators also refuse admin-chooses-anything: decision A2 on 2026-12-10 pins the 0.5% post-migration fee to the constant derived from FEE_BPS_POST, recorded as 1e9 = 100% in the pool account, so this value must be 5,000,000, and collect_fee_mode may only be OnlyB. The whitepaper claim that the post-migration 0.5% is a compile-time constant with no modification entry matches the code from this point on.
@@ -390,15 +393,38 @@ pub fn allow_damm_vesting(ctx: Context<AllowDammVesting>, args: AllowDammVesting
         ctx.accounts.damm_migration_config.key(),
         FairError::DammConfigMismatch
     );
+    let reward_stride = args.reward_info_stride as usize;
+    let reward_count = args.reward_info_count as usize;
+    let reward_end = (args.pool_reward_infos_off as usize)
+        .checked_add(
+            reward_count
+                .checked_mul(reward_stride)
+                .ok_or(FairError::InvalidParameter)?,
+        )
+        .ok_or(FairError::InvalidParameter)?;
     require!(
         args.position_unlocked_liq_off > 0
             && args.position_vested_liq_off > 0
             && args.pool_reward_infos_off > 0
             && args.reward_info_stride > 0
             && args.reward_info_count > 0
-            && (args.reward_info_initialized_off as usize) < (args.reward_info_stride as usize)
+            && (args.reward_info_initialized_off as usize) < reward_stride
             && args.reward_info_mint_off > 0
-            && args.reward_info_vault_off > 0,
+            && args.reward_info_vault_off > 0
+            && (args.reward_info_mint_off as usize)
+                .checked_add(32)
+                .map_or(false, |end| end <= reward_stride)
+            && (args.reward_info_vault_off as usize)
+                .checked_add(32)
+                .map_or(false, |end| end <= reward_stride)
+            && (args.position_unlocked_liq_off as usize)
+                .checked_add(32)
+                .map_or(false, |end| end <= DAMM_POSITION_LEN)
+            && (args.position_vested_liq_off as usize)
+                .checked_add(32)
+                .map_or(false, |end| end <= DAMM_POSITION_LEN)
+            && args.position_unlocked_liq_off != args.position_vested_liq_off
+            && reward_end <= DAMM_POOL_MIN_LEN,
         FairError::InvalidParameter
     );
     require!(

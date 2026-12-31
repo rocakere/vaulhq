@@ -46,6 +46,24 @@ pub struct RetireOldMotherAndRelaunch<'info> {
     pub old_mother_launch_receipt: Account<'info, LaunchReceipt>,
 
     #[account(
+        seeds = [LEGACY_VAULT_DRAIN_SEED],
+        bump = legacy_vault_drain.bump
+    )]
+    pub legacy_vault_drain: Account<'info, LegacyVaultDrain>,
+
+    /// CHECK: burn vault, must sit exactly at the rent-exempt floor after the one-shot drain
+    #[account(address = config.burn_vault @ FairError::VaultMismatch)]
+    pub burn_vault: UncheckedAccount<'info>,
+
+    /// CHECK: dividend vault, must sit exactly at the rent-exempt floor after the one-shot drain
+    #[account(address = config.dividend_vault @ FairError::VaultMismatch)]
+    pub dividend_vault: UncheckedAccount<'info>,
+
+    /// CHECK: liquidity vault, must sit exactly at the rent-exempt floor after the one-shot drain
+    #[account(address = config.liq_vault @ FairError::VaultMismatch)]
+    pub liq_vault: UncheckedAccount<'info>,
+
+    #[account(
         init,
         payer = admin,
         space = 8 + MotherRelaunchReceipt::INIT_SPACE,
@@ -98,6 +116,26 @@ pub fn retire_old_mother_and_relaunch(
     require_eq!(config.dev_released, 0, FairError::InvalidParameter);
     require_eq!(config.dividend_outstanding, 0, FairError::InvalidParameter);
 
+    // Full on-chain closure for the one-shot drain: the receipt PDA must exist (deserialized
+    // above with its fixed seeds) and all three legacy vaults must sit exactly at the
+    // rent-exempt floor. A direct lamport transfer after drain is rejected here.
+    let legacy_rent_min = Rent::get()?.minimum_balance(0);
+    require_eq!(
+        ctx.accounts.burn_vault.lamports(),
+        legacy_rent_min,
+        FairError::LegacyVaultsNotEmpty
+    );
+    require_eq!(
+        ctx.accounts.dividend_vault.lamports(),
+        legacy_rent_min,
+        FairError::LegacyVaultsNotEmpty
+    );
+    require_eq!(
+        ctx.accounts.liq_vault.lamports(),
+        legacy_rent_min,
+        FairError::LegacyVaultsNotEmpty
+    );
+
     require!(new_mother_mint != Pubkey::default(), FairError::InvalidParameter);
     require_keys_neq!(new_mother_mint, old_mint, FairError::InvalidParameter);
     require!(new_dbc_config != Pubkey::default(), FairError::InvalidParameter);
@@ -136,80 +174,6 @@ pub fn retire_old_mother_and_relaunch(
         new_mother_mint,
         new_dbc_config,
     });
-    Ok(())
-}
-
-/// Permanently retire a mint: initialize its fixed-seed RetiredToken marker and poison its
-/// TokenConfig when one exists. The marker can never be closed, so each mint is retired once.
-/// Historical test-pool mints that never registered a TokenConfig can be retired by passing
-/// their empty TokenConfig PDA.
-#[derive(Accounts)]
-pub struct RetireToken<'info> {
-    #[account(mut)]
-    pub admin: Signer<'info>,
-
-    #[account(
-        seeds = [CONFIG_SEED],
-        bump = config.bump,
-        has_one = admin @ FairError::Unauthorized
-    )]
-    pub config: Account<'info, Config>,
-
-    /// CHECK: mint address to retire; only its public key is used, so historical test-pool
-    /// mints are supported without assuming a particular token program.
-    pub mint: UncheckedAccount<'info>,
-
-    /// TokenConfig PDA for the mint. Existing configs (old mother/subtokens) are poisoned in
-    /// place; historical test-pool mints with no TokenConfig get a permanent poisoned config so
-    /// create_child_token can never initialize one for a retired mint.
-    #[account(
-        init_if_needed,
-        payer = admin,
-        space = 8 + TokenConfig::INIT_SPACE,
-        seeds = [TOKEN_CONFIG_SEED, mint.key().as_ref()],
-        bump
-    )]
-    pub token_config: Account<'info, TokenConfig>,
-
-    #[account(
-        init,
-        payer = admin,
-        space = 8 + RetiredToken::INIT_SPACE,
-        seeds = [RETIRED_TOKEN_SEED, mint.key().as_ref()],
-        bump
-    )]
-    pub retired_token: Account<'info, RetiredToken>,
-
-    pub system_program: Program<'info, System>,
-}
-
-pub fn retire_token(ctx: Context<RetireToken>, mint: Pubkey) -> Result<()> {
-    require_keys_eq!(mint, ctx.accounts.mint.key(), FairError::InvalidParameter);
-    require!(mint != Pubkey::default(), FairError::InvalidParameter);
-    require_keys_neq!(
-        mint,
-        ctx.accounts.config.mother_mint,
-        FairError::InvalidParameter
-    );
-
-    let now = Clock::get()?.unix_timestamp;
-    let tc = &mut ctx.accounts.token_config;
-    if tc.mint == Pubkey::default() {
-        // init_if_needed just created this account for a historical test-pool mint that never
-        // had a TokenConfig. Fill the identity fields, then poison it below.
-        tc.mint = mint;
-        tc.init_at = now;
-        tc.bump = ctx.bumps.token_config;
-    }
-    require_keys_eq!(tc.mint, mint, FairError::InvalidParameter);
-    tc.retire();
-
-    let retired = &mut ctx.accounts.retired_token;
-    retired.mint = mint;
-    retired.retired_at = now;
-    retired.bump = ctx.bumps.retired_token;
-
-    emit!(TokenRetired { mint });
     Ok(())
 }
 
@@ -273,6 +237,12 @@ pub struct DrainLegacyVaults<'info> {
 }
 
 pub fn drain_legacy_vaults(ctx: Context<DrainLegacyVaults>) -> Result<()> {
+    require!(ctx.accounts.config.paused, FairError::ResetRequiresPause);
+    require_eq!(
+        ctx.accounts.config.dividend_outstanding,
+        0,
+        FairError::InvalidParameter
+    );
     let receipt_ai = ctx.accounts.mother_relaunch_receipt.to_account_info();
     require!(
         receipt_ai.owner == &anchor_lang::system_program::ID && receipt_ai.data_is_empty(),

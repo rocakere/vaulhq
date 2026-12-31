@@ -4493,6 +4493,45 @@
           }
         },
         {
+          "name": "legacy_vault_drain",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  103,
+                  97,
+                  99,
+                  121,
+                  95,
+                  118,
+                  97,
+                  117,
+                  108,
+                  116,
+                  95,
+                  100,
+                  114,
+                  97,
+                  105,
+                  110
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "burn_vault"
+        },
+        {
+          "name": "dividend_vault"
+        },
+        {
+          "name": "liq_vault"
+        },
+        {
           "name": "mother_relaunch_receipt",
           "writable": true,
           "pda": {
@@ -4584,127 +4623,6 @@
         {
           "name": "zero_holder_slot",
           "type": "u64"
-        }
-      ]
-    },
-    {
-      "name": "retire_token",
-      "discriminator": [
-        226,
-        89,
-        231,
-        200,
-        108,
-        28,
-        18,
-        183
-      ],
-      "accounts": [
-        {
-          "name": "admin",
-          "writable": true,
-          "signer": true,
-          "relations": [
-            "config"
-          ]
-        },
-        {
-          "name": "config",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "mint",
-          "docs": [
-            "mints are supported without assuming a particular token program."
-          ]
-        },
-        {
-          "name": "token_config",
-          "docs": [
-            "TokenConfig PDA for the mint. Existing configs (old mother/subtokens) are poisoned in",
-            "place; historical test-pool mints with no TokenConfig get a permanent poisoned config so",
-            "create_child_token can never initialize one for a retired mint."
-          ],
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  116,
-                  111,
-                  107,
-                  101,
-                  110,
-                  95,
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "mint"
-              }
-            ]
-          }
-        },
-        {
-          "name": "retired_token",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  114,
-                  101,
-                  116,
-                  105,
-                  114,
-                  101,
-                  100,
-                  95,
-                  116,
-                  111,
-                  107,
-                  101,
-                  110
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "mint"
-              }
-            ]
-          }
-        },
-        {
-          "name": "system_program",
-          "address": "11111111111111111111111111111111"
-        }
-      ],
-      "args": [
-        {
-          "name": "mint",
-          "type": "pubkey"
         }
       ]
     },

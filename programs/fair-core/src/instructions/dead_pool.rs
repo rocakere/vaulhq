@@ -8,7 +8,7 @@ use anchor_spl::token_interface::{Mint, TokenInterface};
 
 use crate::constants::*;
 use crate::errors::FairError;
-use crate::instructions::fees::ensure_ata;
+use crate::instructions::fees::{child_fee_recipient, ensure_ata};
 use crate::state::{
     AllowedDamm, AllowedDammVesting, Config, DeadPoolNotice, DeadPoolReceipt, DeadPoolStreak,
     TokenConfig, VestingBinding,
@@ -171,6 +171,11 @@ pub fn check_dead_pool(ctx: Context<CheckDeadPool>) -> Result<()> {
 
     let v = &ctx.accounts.allowed_damm_vesting;
     check_allowed_vesting(&ctx.accounts.allowed_damm_vesting.key(), v)?;
+    require_keys_eq!(
+        v.dbc_config,
+        ctx.accounts.token_config.curve_config,
+        FairError::DbcConfigMismatch
+    );
     require_keys_eq!(v.program, ctx.accounts.damm_program.key(), FairError::NotVestingPool);
     require_keys_eq!(
         v.migration_config,
@@ -346,6 +351,11 @@ pub fn announce_dead_pool(ctx: Context<AnnounceDeadPool>) -> Result<()> {
     require!(!ctx.accounts.config.paused, FairError::Paused);
     let v = &ctx.accounts.allowed_damm_vesting;
     check_allowed_vesting(&ctx.accounts.allowed_damm_vesting.key(), v)?;
+    require_keys_eq!(
+        v.dbc_config,
+        ctx.accounts.token_config.curve_config,
+        FairError::DbcConfigMismatch
+    );
     require!(v.reclaim_active, FairError::DeadPoolReclaimPaused);
     require!(
         !ctx.accounts.token_config.is_mother,
@@ -428,8 +438,8 @@ pub struct ReclaimDeadPool<'info> {
     )]
     pub token_config: Box<Account<'info, TokenConfig>>,
 
-    /// CHECK: must equal token_config.creator and receives only the 85% trading fee
-    #[account(mut, address = token_config.creator @ FairError::InvalidParameter)]
+    /// CHECK: receives only the 85% trading fee; must equal the ExitMode recipient checked in the handler
+    #[account(mut)]
     pub creator_recipient: UncheckedAccount<'info>,
 
     #[account(address = token_config.mint @ FairError::InvalidParameter)]
@@ -569,6 +579,18 @@ pub fn reclaim_dead_pool<'info>(
     let vkey = ctx.accounts.allowed_damm_vesting.key();
     let v = &ctx.accounts.allowed_damm_vesting;
     check_allowed_vesting(&vkey, v)?;
+    require_keys_eq!(
+        v.dbc_config,
+        ctx.accounts.token_config.curve_config,
+        FairError::DbcConfigMismatch
+    );
+    let expected_fee_recipient =
+        child_fee_recipient(&ctx.accounts.token_config, &ctx.accounts.config);
+    require_keys_eq!(
+        ctx.accounts.creator_recipient.key(),
+        expected_fee_recipient,
+        FairError::InvalidExitMode
+    );
     require!(v.reclaim_active, FairError::DeadPoolReclaimPaused);
     require_keys_eq!(v.program, ctx.accounts.damm_program.key(), FairError::NotVestingPool);
     require_keys_eq!(
@@ -653,14 +675,30 @@ pub fn reclaim_dead_pool<'info>(
     let reward_count = v.reward_info_count as usize;
     let mut reward_slots: Vec<(bool, Pubkey, Pubkey)> = Vec::with_capacity(reward_count);
     for i in 0..reward_count {
-        let reward_off =
-            v.pool_reward_infos_off as usize + i * (v.reward_info_stride as usize);
+        let stride = v.reward_info_stride as usize;
+        let reward_off = (v.pool_reward_infos_off as usize)
+            .checked_add(i.checked_mul(stride).ok_or(FairError::MathOverflow)?)
+            .ok_or(FairError::MathOverflow)?;
+        let stride_end = reward_off
+            .checked_add(stride)
+            .ok_or(FairError::MathOverflow)?;
+        let init_end = reward_off
+            .checked_add(v.reward_info_initialized_off as usize)
+            .and_then(|x| x.checked_add(1))
+            .ok_or(FairError::MathOverflow)?;
+        let mint_end = reward_off
+            .checked_add(v.reward_info_mint_off as usize)
+            .and_then(|x| x.checked_add(32))
+            .ok_or(FairError::MathOverflow)?;
+        let vault_end = reward_off
+            .checked_add(v.reward_info_vault_off as usize)
+            .and_then(|x| x.checked_add(32))
+            .ok_or(FairError::MathOverflow)?;
         require!(
-            pool_data.len()
-                >= reward_off
-                    + (v.reward_info_stride as usize).max(
-                        v.reward_info_initialized_off as usize + 1
-                    ),
+            pool_data.len() >= stride_end
+                && pool_data.len() >= init_end
+                && pool_data.len() >= mint_end
+                && pool_data.len() >= vault_end,
             FairError::CurveShapeMismatch
         );
         let initialized = pool_data
@@ -699,6 +737,13 @@ pub fn reclaim_dead_pool<'info>(
             pubkey_at(&data, ctx.accounts.allowed_damm.position_pool_off as usize)?,
             pool_key,
             FairError::InvalidPosition
+        );
+        require!(
+            data.len()
+                >= (ctx.accounts.allowed_damm.position_locked_liq_off as usize)
+                    .checked_add(32)
+                    .ok_or(FairError::MathOverflow)?,
+            FairError::CurveShapeMismatch
         );
         require_eq!(
             u128_at(&data, ctx.accounts.allowed_damm.position_locked_liq_off as usize)?,
@@ -880,6 +925,21 @@ pub fn reclaim_dead_pool<'info>(
     }
     {
         let data = ctx.accounts.position.try_borrow_data()?;
+        require!(
+            data.len()
+                >= (v.position_unlocked_liq_off as usize)
+                    .checked_add(32)
+                    .ok_or(FairError::MathOverflow)?
+                && data.len()
+                    >= (v.position_vested_liq_off as usize)
+                        .checked_add(32)
+                        .ok_or(FairError::MathOverflow)?
+                && data.len()
+                    >= (ctx.accounts.allowed_damm.position_locked_liq_off as usize)
+                        .checked_add(32)
+                        .ok_or(FairError::MathOverflow)?,
+            FairError::CurveShapeMismatch
+        );
         let vested = u128_at(&data, v.position_vested_liq_off as usize)?;
         let unlocked = u128_at(&data, v.position_unlocked_liq_off as usize)?;
         let permanent =
@@ -1218,11 +1278,11 @@ pub fn reclaim_dead_pool<'info>(
     let wsol_rent = delta - total_wsol;
 
     let fee_total = after_fee_wsol;
-    let fee_parts = split_bps(fee_total, &[CHILD_CREATOR_BPS, CHILD_BURN_BPS, CHILD_LIQ_BPS]);
+    let fee_parts = split_bps(fee_total, &[CHILD_CREATOR_BPS, CHILD_BURN_BPS, CHILD_LIQ_BPS])?;
     let lp_parts = split_bps(
         principal_b,
         &[MOTHER_BURN_BPS, MOTHER_DIVIDEND_BPS, MOTHER_LIQ_BPS, MOTHER_OPS_BPS],
-    );
+    )?;
 
     let burn_lamports = fee_parts[1]
         .checked_add(lp_parts[0])

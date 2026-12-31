@@ -70,18 +70,34 @@ pub fn harvest_dev_vesting(ctx: Context<HarvestDevVesting>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let elapsed = now
         .checked_sub(config.mother_created_at)
-        .ok_or(FairError::MathOverflow)?
+        .ok_or(FairError::MathOverflow)?;
+    require!(elapsed > DEV_CLIFF_SECS, FairError::VestingNotStarted);
+    let elapsed_after_cliff = elapsed
         .checked_sub(DEV_CLIFF_SECS)
-        .unwrap_or(-1);
-    require!(elapsed > 0, FairError::VestingNotStarted);
+        .ok_or(FairError::MathOverflow)?;
 
     // Stepped release: one tranche per full DEV_PERIOD_SECS (total / DEV_PERIODS each), and everything is released after 10 tranches. This is not continuous linear release: at any moment inside a period the claimable total stays at the previous whole tranche.
 
-    let total = (TOKEN_TOTAL_SUPPLY as u128 * DEV_RESERVE_BPS as u128 / BPS_DENOM as u128) as u64;
-    let periods = ((elapsed / DEV_PERIOD_SECS) as u64).min(DEV_PERIODS);
-    let vested: u64 = (total as u128 * periods as u128 / DEV_PERIODS as u128) as u64;
+    let total_u128 = (TOKEN_TOTAL_SUPPLY as u128)
+        .checked_mul(DEV_RESERVE_BPS as u128)
+        .ok_or(FairError::MathOverflow)?
+        / BPS_DENOM as u128;
+    let total = u64::try_from(total_u128).map_err(|_| FairError::MathOverflow)?;
+    require!(
+        config.dev_released <= total,
+        FairError::InvalidParameter
+    );
+    let periods = ((elapsed_after_cliff / DEV_PERIOD_SECS) as u64).min(DEV_PERIODS);
+    let vested_u128 = (total as u128)
+        .checked_mul(periods as u128)
+        .ok_or(FairError::MathOverflow)?
+        / DEV_PERIODS as u128;
+    let vested = u64::try_from(vested_u128).map_err(|_| FairError::MathOverflow)?;
+    require!(vested <= total, FairError::InvalidParameter);
 
-    let claimable = vested.saturating_sub(config.dev_released);
+    let claimable = vested
+        .checked_sub(config.dev_released)
+        .ok_or(FairError::MathOverflow)?;
     require!(claimable > 0, FairError::VestingNothingClaimable);
 
     let bump = ctx.bumps.dev_vault;
@@ -97,7 +113,14 @@ pub fn harvest_dev_vesting(ctx: Context<HarvestDevVesting>) -> Result<()> {
         signer,
     )?;
 
-    ctx.accounts.config.dev_released = config.dev_released.saturating_add(claimable);
+    ctx.accounts.config.dev_released = config
+        .dev_released
+        .checked_add(claimable)
+        .ok_or(FairError::MathOverflow)?;
+    require!(
+        ctx.accounts.config.dev_released <= total,
+        FairError::InvalidParameter
+    );
 
     emit!(DevVestingReleased {
         amount: claimable,
@@ -126,8 +149,12 @@ pub struct SweepOpsVault<'info> {
 pub fn sweep_ops_vault(ctx: Context<SweepOpsVault>) -> Result<()> {
     require!(!ctx.accounts.config.paused, FairError::Paused);
     let src = ctx.accounts.ops_vault.to_account_info();
-    let amount = src.lamports();
-    require!(amount > 0, FairError::InsufficientVaultBalance);
+    let rent_min = Rent::get()?.minimum_balance(0);
+    let amount = src.lamports().saturating_sub(rent_min);
+    if amount == 0 {
+        emit!(OpsSwept { amount: 0 });
+        return Ok(());
+    }
 
     // The vault is a System-owned PDA with zero data, so editing its lamports directly is rejected by the runtime (ExternalAccountLamportSpend). Only a system transfer signed by the PDA can move money out.
 
@@ -149,6 +176,7 @@ pub fn sweep_ops_vault(ctx: Context<SweepOpsVault>) -> Result<()> {
         signer,
     )?;
 
+    require_eq!(src.lamports(), rent_min, FairError::VaultMismatch);
     emit!(OpsSwept { amount });
     Ok(())
 }

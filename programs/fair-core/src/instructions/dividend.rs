@@ -130,8 +130,13 @@ pub fn create_dividend_round(
         .checked_add(total)
         .ok_or(FairError::AmountTooLarge)?;
     let vault = ctx.accounts.dividend_vault.to_account_info();
+    let rent_min = Rent::get()?.minimum_balance(0);
+    let available = vault
+        .lamports()
+        .checked_sub(rent_min)
+        .ok_or(FairError::InsufficientVaultBalance)?;
     require!(
-        vault.lamports() >= promised,
+        available >= promised,
         FairError::InsufficientVaultBalance
     );
 
@@ -229,8 +234,13 @@ pub fn claim_dividend(
     let remaining = round.total_lamports.saturating_sub(round.claimed_lamports);
     require!(amount <= remaining, FairError::AmountTooLarge);
     let vault_info = ctx.accounts.dividend_vault.to_account_info();
+    let rent_min = Rent::get()?.minimum_balance(0);
+    let remaining_lamports = vault_info
+        .lamports()
+        .checked_sub(amount)
+        .ok_or(FairError::InsufficientVaultBalance)?;
     require!(
-        vault_info.lamports() >= amount,
+        remaining_lamports >= rent_min,
         FairError::InsufficientVaultBalance
     );
 

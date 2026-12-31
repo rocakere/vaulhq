@@ -11,7 +11,7 @@ use crate::constants::*;
 use crate::errors::FairError;
 use crate::instructions::fees::ensure_ata;
 use crate::state::{AllowedDamm, Config, TokenConfig};
-use crate::utils::{burn_signed, close_account_signed, damm_pool_min_out, move_lamports, verify_damm_pool};
+use crate::utils::{burn_signed, close_account_signed, damm_pool_min_out, move_lamports, pubkey_at, verify_damm_pool};
 
 // External program instruction discriminators. They are no longer hardcoded: the four values are registered with the whitelist record (AllowedDamm::disc_*), so an ABI change only needs a new record and the bytecode stays put.
 
@@ -69,6 +69,20 @@ fn swap_ix(
             AccountMeta::new_readonly(program, false),
         ],
     )
+}
+
+fn require_damm_authorities(
+    damm_program: &Pubkey,
+    pool_authority: &Pubkey,
+    event_authority: &Pubkey,
+) -> Result<()> {
+    let expected_pool_authority =
+        Pubkey::find_program_address(&[DAMM_POOL_AUTHORITY_SEED], damm_program).0;
+    require_keys_eq!(*pool_authority, expected_pool_authority, FairError::CurveShapeMismatch);
+    let expected_event_authority =
+        Pubkey::find_program_address(&[DAMM_EVENT_AUTHORITY_SEED], damm_program).0;
+    require_keys_eq!(*event_authority, expected_event_authority, FairError::CurveShapeMismatch);
+    Ok(())
 }
 
 fn sync_native_ix(token_program: Pubkey, account: Pubkey) -> Instruction {
@@ -191,6 +205,29 @@ pub fn burn_buyback(ctx: Context<BurnBuyback>, min_fair_out: u64) -> Result<()> 
     );
     require!(min_fair_out > 0, FairError::InvalidParameter);
 
+    let mother_mint_owner = *ctx.accounts.mother_mint.to_account_info().owner;
+    require_keys_eq!(
+        mother_mint_owner,
+        ctx.accounts.token_a_program.key(),
+        FairError::InvalidParameter
+    );
+    let wsol_mint_owner = *ctx.accounts.wsol_mint.owner;
+    require_keys_eq!(
+        wsol_mint_owner,
+        ctx.accounts.token_b_program.key(),
+        FairError::InvalidParameter
+    );
+    let expected_pair_ata = get_associated_token_address_with_program_id(
+        &ctx.accounts.config.key(),
+        &ctx.accounts.mother_mint.key(),
+        &ctx.accounts.token_a_program.key(),
+    );
+    require_keys_eq!(
+        ctx.accounts.pair_ata.key(),
+        expected_pair_ata,
+        FairError::InvalidParameter
+    );
+
     // Existing tokens keep operating regardless of the whitelist switch: active only gates new registrations (see create and bind), and disabling an old record must not freeze fee claims, buybacks and add-liquidity for tokens already launched. The global emergency stop is paused, controlled by the admin multisig.
 
 
@@ -215,7 +252,22 @@ pub fn burn_buyback(ctx: Context<BurnBuyback>, min_fair_out: u64) -> Result<()> 
             &ctx.accounts.pool.key(),
             &data,
         )?;
+        require_keys_eq!(
+            pubkey_at(&data, a.pool_token_a_vault_off as usize)?,
+            ctx.accounts.token_a_vault.key(),
+            FairError::VaultMismatch
+        );
+        require_keys_eq!(
+            pubkey_at(&data, a.pool_token_b_vault_off as usize)?,
+            ctx.accounts.token_b_vault.key(),
+            FairError::VaultMismatch
+        );
     }
+    require_damm_authorities(
+        &ctx.accounts.damm_program.key(),
+        &ctx.accounts.pool_authority.key(),
+        &ctx.accounts.event_authority.key(),
+    )?;
 
     // The WSOL unwrap channel must be this mother token's own ATA, uniquely determined by (token_config, WSOL), so nobody can slip a second account in.
 
@@ -494,6 +546,29 @@ pub fn add_liquidity_vault(
     );
     require!(liquidity_delta > 0, FairError::InvalidParameter);
     require!(min_fair_out > 0, FairError::InvalidParameter);
+
+    let fair_mint_owner = *ctx.accounts.fair_mint.to_account_info().owner;
+    require_keys_eq!(
+        fair_mint_owner,
+        ctx.accounts.token_a_program.key(),
+        FairError::InvalidParameter
+    );
+    let wsol_mint_owner = *ctx.accounts.wsol_mint.to_account_info().owner;
+    require_keys_eq!(
+        wsol_mint_owner,
+        ctx.accounts.token_b_program.key(),
+        FairError::InvalidParameter
+    );
+    let expected_pair_ata = get_associated_token_address_with_program_id(
+        &ctx.accounts.config.key(),
+        &ctx.accounts.fair_mint.key(),
+        &ctx.accounts.token_a_program.key(),
+    );
+    require_keys_eq!(
+        ctx.accounts.pair_ata.key(),
+        expected_pair_ata,
+        FairError::InvalidParameter
+    );
     // The tier is fixed: exactly 5 SOL per call (2.5 buys FAIR and 2.5 pairs directly), with no range and no intermediate value. The earlier check only required more than 5 SOL, so a caller passing 5.000000001 SOL got through and the one-tier-per-5-SOL vault convention broke; hence an equality check here.
 
 
@@ -501,14 +576,13 @@ pub fn add_liquidity_vault(
         sol_amount == AUTO_EXEC_MIN_LAMPORTS,
         FairError::InvalidParameter
     );
+    let liq_rent_min = Rent::get()?.minimum_balance(0);
+    let liq_required = sol_amount
+        .checked_add(liq_rent_min)
+        .ok_or(FairError::MathOverflow)?;
     require!(
-        ctx.accounts.liq_vault.lamports() >= sol_amount,
+        ctx.accounts.liq_vault.lamports() >= liq_required,
         FairError::InsufficientVaultBalance
-    );
-    // The vault must hold one full tier plus a little extra before acting, so it is never emptied to exactly zero and reaped.
-    require!(
-        ctx.accounts.liq_vault.lamports() > AUTO_EXEC_MIN_LAMPORTS,
-        FairError::BelowThreshold
     );
 
     // Existing tokens keep operating regardless of the whitelist switch: active only gates new registrations, and the global stop is paused.
@@ -534,7 +608,22 @@ pub fn add_liquidity_vault(
             &ctx.accounts.token_config.pool,
             &data,
         )?;
+        require_keys_eq!(
+            pubkey_at(&data, a.pool_token_a_vault_off as usize)?,
+            ctx.accounts.token_a_vault.key(),
+            FairError::VaultMismatch
+        );
+        require_keys_eq!(
+            pubkey_at(&data, a.pool_token_b_vault_off as usize)?,
+            ctx.accounts.token_b_vault.key(),
+            FairError::VaultMismatch
+        );
     }
+    require_damm_authorities(
+        &ctx.accounts.damm_program.key(),
+        &ctx.accounts.pool_authority.key(),
+        &ctx.accounts.event_authority.key(),
+    )?;
 
     // WSOL channel: this instruction creates, buys, pairs and closes inside one transaction, so the channel never persists and derives from config. DAMM's add_liquidity takes a single payer and both the pair ATA and the position NFT belong to config, so the channel must share config's owner. Only the fee claim and buyback channels persist and are therefore isolated per token_config.
 
@@ -566,9 +655,9 @@ pub fn add_liquidity_vault(
         &ctx.accounts.token_b_program.to_account_info(),
         &[],
     )?;
-    // The rent for creating the channel comes out of liq_vault, and the balance must still cover the 5 SOL tier afterwards.
+    // The rent for creating the channel comes out of liq_vault, and the balance must still cover the 5 SOL tier and its rent floor afterwards.
     require!(
-        ctx.accounts.liq_vault.lamports() >= sol_amount,
+        ctx.accounts.liq_vault.lamports() >= liq_required,
         FairError::InsufficientVaultBalance
     );
 
@@ -852,6 +941,11 @@ pub fn add_liquidity_vault(
         )?;
     }
 
+    require!(
+        ctx.accounts.liq_vault.lamports() >= liq_rent_min,
+        FairError::InsufficientVaultBalance
+    );
+
     emit!(LiquidityAdded {
         mint: ctx.accounts.fair_mint.key(),
         sol_amount,
@@ -952,6 +1046,36 @@ pub fn claim_pool_fee(ctx: Context<ClaimPoolFee>) -> Result<()> {
         FairError::PoolNotBound
     );
 
+    let fair_mint_owner = *ctx.accounts.fair_mint.to_account_info().owner;
+    require_keys_eq!(
+        fair_mint_owner,
+        ctx.accounts.token_a_program.key(),
+        FairError::InvalidParameter
+    );
+    let wsol_mint_owner = *ctx.accounts.wsol_mint.owner;
+    require_keys_eq!(
+        wsol_mint_owner,
+        ctx.accounts.token_b_program.key(),
+        FairError::InvalidParameter
+    );
+    // The position NFT custodian is config for the mother and token_config for a child
+    // (same branch as bind_pool and the account constraint), so the canonical pair ATA follows it.
+    let pair_owner = if ctx.accounts.token_config.mint == ctx.accounts.config.mother_mint {
+        ctx.accounts.config.key()
+    } else {
+        ctx.accounts.token_config.key()
+    };
+    let expected_pair_ata = get_associated_token_address_with_program_id(
+        &pair_owner,
+        &ctx.accounts.fair_mint.key(),
+        &ctx.accounts.token_a_program.key(),
+    );
+    require_keys_eq!(
+        ctx.accounts.pair_ata.key(),
+        expected_pair_ata,
+        FairError::InvalidParameter
+    );
+
     let a = &ctx.accounts.allowed_damm;
     // Existing tokens keep operating regardless of the whitelist switch: active only gates new registrations, and the global stop is paused.
     require_keys_eq!(
@@ -971,7 +1095,22 @@ pub fn claim_pool_fee(ctx: Context<ClaimPoolFee>) -> Result<()> {
             &ctx.accounts.token_config.pool,
             &data,
         )?;
+        require_keys_eq!(
+            pubkey_at(&data, a.pool_token_a_vault_off as usize)?,
+            ctx.accounts.token_a_vault.key(),
+            FairError::VaultMismatch
+        );
+        require_keys_eq!(
+            pubkey_at(&data, a.pool_token_b_vault_off as usize)?,
+            ctx.accounts.token_b_vault.key(),
+            FairError::VaultMismatch
+        );
     }
+    require_damm_authorities(
+        &ctx.accounts.damm_program.key(),
+        &ctx.accounts.pool_authority.key(),
+        &ctx.accounts.event_authority.key(),
+    )?;
 
     // WSOL channel: must be this token's own ATA, uniquely determined by (token_config, WSOL), and no longer borrows the single platform-wide account under config.
 

@@ -132,20 +132,70 @@ pub fn u128_at(data: &[u8], off: usize) -> Result<u128> {
 }
 
 /// Split by bps with the whole remainder going to the last share, so the parts always sum to the input.
-pub fn split_bps(total: u64, parts: &[u16]) -> [u64; 4] {
+pub fn split_bps(total: u64, parts: &[u16]) -> Result<[u64; 4]> {
+    use crate::errors::FairError;
+    let denom = crate::constants::BPS_DENOM as u128;
     let mut out = [0u64; 4];
     let mut used = 0u64;
     let n = parts.len().min(4);
+    require!(n > 0 && n == parts.len(), FairError::InvalidParameter);
+    let mut bps_sum: u32 = 0;
+    for &part in &parts[..n] {
+        require!((part as u32) <= crate::constants::BPS_DENOM as u32, FairError::InvalidParameter);
+        bps_sum = bps_sum
+            .checked_add(part as u32)
+            .ok_or(FairError::MathOverflow)?;
+    }
+    require!(bps_sum == crate::constants::BPS_DENOM as u32, FairError::InvalidParameter);
     for i in 0..n {
         if i + 1 == n {
-            out[i] = total.saturating_sub(used);
+            out[i] = total.checked_sub(used).ok_or(FairError::MathOverflow)?;
         } else {
-            let v = total.saturating_mul(parts[i] as u64) / crate::constants::BPS_DENOM;
-            out[i] = v;
-            used = used.saturating_add(v);
+            let v = (total as u128)
+                .checked_mul(parts[i] as u128)
+                .ok_or(FairError::MathOverflow)?
+                / denom;
+            out[i] = u64::try_from(v).map_err(|_| FairError::MathOverflow)?;
+            used = used.checked_add(out[i]).ok_or(FairError::MathOverflow)?;
         }
     }
-    out
+    Ok(out)
+}
+
+#[cfg(test)]
+mod split_bps_tests {
+    use super::split_bps;
+
+    #[test]
+    fn valid_splits_keep_remainder_on_last_share() {
+        assert_eq!(split_bps(10_000, &[5_000, 3_000, 2_000]).unwrap(), [5_000, 3_000, 2_000, 0]);
+        assert_eq!(split_bps(10_001, &[8_500, 1_000, 500]).unwrap(), [8_500, 1_000, 501, 0]);
+        assert_eq!(
+            split_bps(1, &[4_000, 3_000, 2_000, 1_000]).unwrap(),
+            [0, 0, 0, 1]
+        );
+        let a = (u64::MAX as u128 * 4_000 / 10_000) as u64;
+        let b = (u64::MAX as u128 * 3_000 / 10_000) as u64;
+        let c = (u64::MAX as u128 * 2_000 / 10_000) as u64;
+        assert_eq!(
+            split_bps(u64::MAX, &[4_000, 3_000, 2_000, 1_000]).unwrap(),
+            [a, b, c, u64::MAX - a - b - c]
+        );
+    }
+
+    #[test]
+    fn invalid_bps_are_rejected() {
+        assert!(split_bps(100, &[5_000, 3_000, 1_999]).is_err());
+        assert!(split_bps(100, &[5_000, 3_000, 2_001]).is_err());
+        assert!(split_bps(100, &[10_001]).is_err());
+        assert!(split_bps(100, &[]).is_err());
+        assert!(split_bps(100, &[2_500, 2_500, 2_500, 2_500, 1]).is_err());
+    }
+
+    #[test]
+    fn zero_bps_keeps_existing_semantics() {
+        assert_eq!(split_bps(999, &[0, 0, 10_000]).unwrap(), [0, 0, 999, 0]);
+    }
 }
 
 /// The DAMM pool must be exactly the one derived from this whitelist record's migration_config.

@@ -19,7 +19,7 @@ scripts, no operational notes.
 | IDL sha256 | `b972796bd2164d8244cfd931d9b748c3e80295d1365337a3d2e04a8534046ae1` |
 | Devnet on-chain match | Not upgraded to this candidate yet; devnet currently holds the previous 39-instruction ELF (`a34e2056…bb04`, read over RPC on 2026-12-31) |
 | Mainnet on-chain match | Not upgraded to this candidate yet; mainnet currently holds the previous 39-instruction ELF (`a34e2056…bb04`, read over RPC on 2026-12-31) |
-| Verification | This candidate has not been submitted for a new `solana-verify` record yet |
+| Verification | Local `solana-verify build --library-name fair_core --arch v3 --base-image solanafoundation/solana-verifiable-build:4.4.1` reproduces the same ELF (program hash `702bcc11…b99d`); not submitted for a new on-chain `solana-verify` record yet |
 | Toolchain | Solana/Agave **v4.4.1** (SBPF v3) + Anchor **0.31.0** |
 | Build command | `cargo build-sbf --manifest-path programs/fair-core/Cargo.toml -- --locked` |
 
@@ -120,7 +120,7 @@ old records keep serving old tokens with unchanged bytecode.
 | IDL sha256 | `b972796bd2164d8244cfd931d9b748c3e80295d1365337a3d2e04a8534046ae1` |
 | Devnet 链上核对 | 尚未升级到本候选；devnet 当前为上一版 39 条指令 ELF（`a34e2056…bb04`，2026-12-31 经 RPC 读取） |
 | 主网链上核对 | 尚未升级到本候选；主网当前为上一版 39 条指令 ELF（`a34e2056…bb04`，2026-12-31 经 RPC 读取） |
-| 验证状态 | 本候选尚未提交新的 `solana-verify` 记录 |
+| 验证状态 | 本地 `solana-verify build --library-name fair_core --arch v3 --base-image solanafoundation/solana-verifiable-build:4.4.1` 可复现同一 ELF（程序哈希 `702bcc11…b99d`）；尚未提交新的链上 `solana-verify` 记录 |
 | 工具链 | Solana/Agave **v4.4.1**（SBPF v3）+ Anchor **0.31.0** |
 | 构建命令 | `cargo build-sbf --manifest-path programs/fair-core/Cargo.toml -- --locked` |
 

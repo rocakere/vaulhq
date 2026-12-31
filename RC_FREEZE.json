@@ -31,7 +31,8 @@
     "path": "/home/rocakere/fbv3b/target/deploy/fair_core.so",
     "bytes": 1184200,
     "sha256": "930bcd42d06982c9de945e8b9c2e739a5ec20d7200ebef2af4dfd0fb676e12f3",
-    "build": "cargo build-sbf (default features; no local-fast-vest, no local-fast-dead-pool)"
+    "build": "cargo build-sbf (default features; no local-fast-vest, no local-fast-dead-pool); solana-verify build --base-image solanafoundation/solana-verifiable-build:4.4.1 --arch v3 reproduces the same raw sha256",
+    "program_hash": "702bcc11bf549f9d2d263f5d873fc237781f51dbcf97d6ab57eb803f9e85b99d"
   },
   "idl": {
     "path": "idl/fair_core.json",

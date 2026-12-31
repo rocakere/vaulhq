@@ -11,8 +11,8 @@
       "program_id": "fairMPLfy3SzF2zXoM326YFg4K4dku3b79Nq44JJd7f",
       "program_data": "HJSj1sjnHrHvPTLoEZvDdNeB3p7gsoqusEHS1XS5XbpS",
       "upgrade_authority": "JAw2puwRMQ3z29sv7LnHn5x12SprJfVhCg6qQUeq4DHk",
-      "onchain_elf_sha256": "bd424153e38499b19c91082dc967d3073158dc794bc93c68b866b8c3d895bcb9",
-      "onchain_elf_bytes": 858704,
+      "onchain_elf_sha256": "a34e2056225c0a8527b7129c2744dd450d2788977274a2403f6256029633bb04",
+      "onchain_elf_bytes": 1183576,
       "onchain_match": false,
       "status": "not-upgraded-to-final-rc-yet"
     },
@@ -21,22 +21,24 @@
       "program_data": "HJSj1sjnHrHvPTLoEZvDdNeB3p7gsoqusEHS1XS5XbpS",
       "upgrade_authority": "9G94KPpvS297Fk9DgH8oi1aif2hbBkdEqutWiV6HnoCb",
       "onchain_match": false,
-      "status": "not-upgraded-yet"
+      "status": "not-upgraded-yet",
+      "onchain_elf_sha256": "a34e2056225c0a8527b7129c2744dd450d2788977274a2403f6256029633bb04",
+      "onchain_elf_bytes": 1183576
     }
   },
   "artifact": {
     "name": "fair_core.so",
-    "path": "/home/rocakere/fbv3b-prod-rc-20261230/target/deploy/fair_core.so",
-    "bytes": 1183576,
-    "sha256": "a34e2056225c0a8527b7129c2744dd450d2788977274a2403f6256029633bb04",
+    "path": "/home/rocakere/fbv3b/target/deploy/fair_core.so",
+    "bytes": 1184200,
+    "sha256": "930bcd42d06982c9de945e8b9c2e739a5ec20d7200ebef2af4dfd0fb676e12f3",
     "build": "cargo build-sbf (default features; no local-fast-vest, no local-fast-dead-pool)"
   },
   "idl": {
     "path": "idl/fair_core.json",
-    "sha256": "24495d66d255febb08931392aaa0d8cfb131b5e0938f65b3b62e2323a500009f",
+    "sha256": "b972796bd2164d8244cfd931d9b748c3e80295d1365337a3d2e04a8534046ae1",
     "regenerated_match": true
   },
-  "instructions": 39,
+  "instructions": 38,
   "parameters": {
     "migration_quote_threshold_sol": 100,
     "mother_curve_bps": 7000,
@@ -53,26 +55,10 @@
   },
   "source": {
     "repository": "/home/rocakere/fbv3b",
-    "head": "ca0ee70a9649d0f4c3f67aacafac598186dd2436",
-    "tracked_diff_sha256": "9aa4948a4a87505986ec1662af635d4ebdb8945143a925fdf173116151ea746a",
-    "untracked_dead_pool_rs_sha256": "a9a10464ecee5c9af3d45f9f6377d1af7a222f7fc6ba42b62b2acdf653edb1c3",
-    "source_diff_sha256": "dbc6cd9860827ba12a5dedb970e9344c9b3e03b8659b24610ef6676882eb1e3f",
-    "dirty_files": [
-      "idl/fair_core.json",
-      "programs/fair-core/Cargo.toml",
-      "programs/fair-core/src/constants.rs",
-      "programs/fair-core/src/errors.rs",
-      "programs/fair-core/src/instructions/curve.rs",
-      "programs/fair-core/src/instructions/dividend.rs",
-      "programs/fair-core/src/instructions/exec.rs",
-      "programs/fair-core/src/instructions/mint.rs",
-      "programs/fair-core/src/instructions/mint_v3.rs",
-      "programs/fair-core/src/instructions/mod.rs",
-      "programs/fair-core/src/instructions/whitelist.rs",
-      "programs/fair-core/src/lib.rs",
-      "programs/fair-core/src/state.rs",
-      "programs/fair-core/src/utils.rs",
-      "programs/fair-core/src/instructions/dead_pool.rs"
-    ]
+    "head": "057a73cc3d218f7a98295a5b45cfea9c8993bbef",
+    "tracked_diff_sha256": "db218d9f476ed642e46a08a8244db90dc53ea60c28f3846fc5e3a52e6307fc3e",
+    "untracked_dead_pool_rs_sha256": "f801c7d21b499a7adc8e8197713dea57caf37a36ad7ac9ae5aa59cb4e445376e",
+    "source_diff_sha256": "db218d9f476ed642e46a08a8244db90dc53ea60c28f3846fc5e3a52e6307fc3e",
+    "dirty_files": []
   }
 }

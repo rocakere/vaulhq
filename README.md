@@ -4,21 +4,21 @@ This repository contains the program source for Vaul's on-chain launch program, 
 `solana-verify` reproducible builds and third-party review. Nothing else lives here: no front end, no
 scripts, no operational notes.
 
-## Release candidate (frozen 2026-12-29)
+## Release candidate (frozen 2026-12-31)
 
 | Item | Value |
 | --- | --- |
 | Program ID | `fairMPLfy3SzF2zXoM326YFg4K4dku3b79Nq44JJd7f` |
 | Program name | `fair-core` (crate name kept for build and IDL compatibility) |
-| Status | Release candidate frozen for the next program upgrade. Mainnet has **not** been upgraded to this build yet. Devnet currently runs this build. |
+| Status | Release candidate frozen for the next program upgrade. Neither Devnet nor mainnet has been upgraded to this build yet; both currently run the previous 39-instruction build. |
 | Upgrade authority | mainnet `9G94KPpvS297Fk9DgH8oi1aif2hbBkdEqutWiV6HnoCb` (cold wallet 1) · devnet `JAw2puwRMQ3z29sv7LnHn5x12SprJfVhCg6qQUeq4DHk` — neither revoked |
-| Instruction count | 32 |
-| Artifact | `fair_core.so`, 858,704 B |
-| Artifact sha256 | `bd424153e38499b19c91082dc967d3073158dc794bc93c68b866b8c3d895bcb9` |
+| Instruction count | 38 |
+| Artifact | `fair_core.so`, 1,184,200 B |
+| Artifact sha256 | `930bcd42d06982c9de945e8b9c2e739a5ec20d7200ebef2af4dfd0fb676e12f3` |
 | IDL | `idl/fair_core.json` |
-| IDL sha256 | `0855d248c781df98bf89ab9c2f9ec25a3b9cfe10cd065e0daaaf5dea71c15619` |
-| Devnet on-chain match | ProgramData `HJSj1sjnHrHvPTLoEZvDdNeB3p7gsoqusEHS1XS5XbpS` on devnet holds an ELF with exactly this sha256 (read over RPC on 2026-12-29) |
-| Mainnet on-chain match | Not upgraded to this candidate yet; mainnet still runs the previous build |
+| IDL sha256 | `b972796bd2164d8244cfd931d9b748c3e80295d1365337a3d2e04a8534046ae1` |
+| Devnet on-chain match | Not upgraded to this candidate yet; devnet currently holds the previous 39-instruction ELF (`a34e2056…bb04`, read over RPC on 2026-12-31) |
+| Mainnet on-chain match | Not upgraded to this candidate yet; mainnet currently holds the previous 39-instruction ELF (`a34e2056…bb04`, read over RPC on 2026-12-31) |
 | Verification | This candidate has not been submitted for a new `solana-verify` record yet |
 | Toolchain | Solana/Agave **v4.4.1** (SBPF v3) + Anchor **0.31.0** |
 | Build command | `cargo build-sbf --manifest-path programs/fair-core/Cargo.toml -- --locked` |
@@ -43,12 +43,16 @@ sha256sum idl/fair_core.json
 1. Curve graduation threshold is now **100 SOL** (`MIGRATION_QUOTE_THRESHOLD = 100 * 1_000_000_000`).
 2. Supply splits: mother token **70% curve / 25% migration pool / 5% reserve**; child tokens
    **74% curve / 26% migration pool / 0% reserve**.
-3. Adds `retire_old_mother_and_relaunch`, `retire_token` and `drain_legacy_vaults` for the one-time
+3. Adds `retire_old_mother_and_relaunch` and `drain_legacy_vaults` for the one-time
    replacement of the previous mother token and cleanup of legacy vault balances before relaunch.
 4. Existing hardening retained: `bind_pool` rejects a public creator authority (`DammConfigIsPublic`);
    `verify_damm_pool` checks owner, length, discriminator and `layout_version`; `add_liquidity_vault`
    requires the `config.ops` signer; quote floor uses 256-bit arithmetic; whitelist rows carry the DAMM
    pool layout version and discriminator.
+5. Hardening pass (2026-12-31): removes `retire_token` (38 instructions); adds legacy-vault rent checks
+   to `retire_old_mother_and_relaunch`; enforces ExitMode-aware child fee recipients; validates DAMM
+   pool vaults and authorities in fee, buyback and liquidity paths; uses checked arithmetic for splits,
+   rewards, vesting and dividend accounting; keeps the rent floor in `add_liquidity_vault`.
 
 ## Economic parameters hard-coded in the program
 
@@ -101,21 +105,21 @@ old records keep serving old tokens with unchanged bytecode.
 
 本仓库只放 Vaul 链上发射程序的源码，用于 `solana-verify` 可复现构建与第三方核对；不放前端、脚本或内部笔记。
 
-### 发布候选（2026-12-29 冻结）
+### 发布候选（2026-12-31 冻结）
 
 | 项 | 值 |
 | --- | --- |
 | Program ID | `fairMPLfy3SzF2zXoM326YFg4K4dku3b79Nq44JJd7f` |
 | 程序名 | `fair-core`（crate 名称保留，以兼容构建与 IDL） |
-| 状态 | 发布候选已冻结，等待下一次主网升级。主网**尚未**升级到该构建；Devnet 当前运行该构建。 |
+| 状态 | 发布候选已冻结，等待下一次升级。Devnet 与主网**均尚未**升级到该构建，当前仍运行上一版 39 条指令构建。 |
 | 升级权限 | 主网 `9G94KPpvS297Fk9DgH8oi1aif2hbBkdEqutWiV6HnoCb`（冷钱包1）· devnet `JAw2puwRMQ3z29sv7LnHn5x12SprJfVhCg6qQUeq4DHk`，均未弃权 |
-| 指令数 | 32 |
-| 构建产物 | `fair_core.so`，858,704 B |
-| 产物 sha256 | `bd424153e38499b19c91082dc967d3073158dc794bc93c68b866b8c3d895bcb9` |
+| 指令数 | 38 |
+| 构建产物 | `fair_core.so`，1,184,200 B |
+| 产物 sha256 | `930bcd42d06982c9de945e8b9c2e739a5ec20d7200ebef2af4dfd0fb676e12f3` |
 | IDL | `idl/fair_core.json` |
-| IDL sha256 | `0855d248c781df98bf89ab9c2f9ec25a3b9cfe10cd065e0daaaf5dea71c15619` |
-| Devnet 链上核对 | devnet 的 ProgramData `HJSj1sjnHrHvPTLoEZvDdNeB3p7gsoqusEHS1XS5XbpS` 内 ELF 的 sha256 与本表完全一致（2026-12-29 经 RPC 读取） |
-| 主网链上核对 | 本候选尚未升级到主网；主网仍运行上一版本 |
+| IDL sha256 | `b972796bd2164d8244cfd931d9b748c3e80295d1365337a3d2e04a8534046ae1` |
+| Devnet 链上核对 | 尚未升级到本候选；devnet 当前为上一版 39 条指令 ELF（`a34e2056…bb04`，2026-12-31 经 RPC 读取） |
+| 主网链上核对 | 尚未升级到本候选；主网当前为上一版 39 条指令 ELF（`a34e2056…bb04`，2026-12-31 经 RPC 读取） |
 | 验证状态 | 本候选尚未提交新的 `solana-verify` 记录 |
 | 工具链 | Solana/Agave **v4.4.1**（SBPF v3）+ Anchor **0.31.0** |
 | 构建命令 | `cargo build-sbf --manifest-path programs/fair-core/Cargo.toml -- --locked` |
@@ -138,10 +142,11 @@ sha256sum idl/fair_core.json
 
 1. 曲线毕业门槛改为 **100 SOL**（`MIGRATION_QUOTE_THRESHOLD = 100 * 1_000_000_000`）。
 2. 供给切分：母币 **70% 曲线 / 25% 迁移池 / 5% 预留**；子币 **74% 曲线 / 26% 迁移池 / 0% 预留**。
-3. 新增 `retire_old_mother_and_relaunch`、`retire_token`、`drain_legacy_vaults`，用于旧母币一次性替换与重发前的旧金库清理。
+3. 新增 `retire_old_mother_and_relaunch`、`drain_legacy_vaults`，用于旧母币一次性替换与重发前的旧金库清理。
 4. 保留原有加固：`bind_pool` 拒绝公共 creator authority（`DammConfigIsPublic`）；`verify_damm_pool`
    校验 owner / 长度 / 判别子 / `layout_version`；`add_liquidity_vault` 要求 `config.ops` 签名；报价地板使用
    256 位算术；白名单行携带 DAMM 池布局版本与判别子。
+5. 安全加固（2026-12-31）：删除 `retire_token`（共 38 条指令）；`retire_old_mother_and_relaunch` 增加旧金库租金底线校验；按 ExitMode 校验子币手续费收款人；手续费、回购与流动性路径校验 DAMM 池金库及权限地址；分账、奖励、归属与分红记账使用检查算术；`add_liquidity_vault` 保留租金底线。
 
 ### 经济常量（写死在程序里）
 
